@@ -1,0 +1,791 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Ledger.App.ViewModels"
+        xmlns:conv="using:Ledger.App.Converters"
+        xmlns:controls="using:Ledger.App.Controls"
+        xmlns:viz="using:Ledger.App.Views.Controls"
+        xmlns:core="using:Ledger.Core"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+        x:Class="Ledger.App.Views.MainWindow"
+        x:Name="MainWindowRoot"
+        x:DataType="vm:MainWindowViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Title="Ledger.App">
+
+    <Design.DataContext>
+        <!-- This only sets the DataContext for the previewer in an IDE,
+             to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs) -->
+        <vm:MainWindowViewModel/>
+    </Design.DataContext>
+
+    <Grid>
+        <DockPanel Margin="0" LastChildFill="True">
+            <Border DockPanel.Dock="Top" Padding="8,4" Classes="app-header">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <!-- Left: Repo path -->
+                    <Border Classes="repo-path" MaxWidth="200">
+                        <TextBlock Text="{Binding RepoPath, TargetNullValue=No repo}" TextTrimming="CharacterEllipsis" FontSize="11" />
+                    </Border>
+                    
+                    <!-- Center: View toggles and status -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <ToggleButton Content="Radar" Tag="radar" Click="OnCanvasToggleClicked"
+                                          IsChecked="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=radar}"
+                                          Classes="view-toggle-btn" />
+                            <ToggleButton Content="Focus" Tag="focus" Click="OnCanvasToggleClicked"
+                                          IsChecked="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=focus}"
+                                          Classes="view-toggle-btn" />
+                            <ToggleButton Content="Graph" Tag="graph" Click="OnCanvasToggleClicked"
+                                          IsChecked="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=graph}"
+                                          Classes="view-toggle-btn" />
+                        </StackPanel>
+                        <Border Width="1" Height="16" Background="{DynamicResource BorderSubtleBrush}" />
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <ToggleButton Content="Detail" Tag="radar-editor" Click="OnToggleRadarEditorClicked"
+                                          IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=radar}"
+                                          IsChecked="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=radar-editor}"
+                                          Classes="view-toggle-btn" />
+                            <ToggleButton Content="Sidebar" Tag="focus-sidebar" Click="OnToggleFocusSidebarClicked"
+                                          IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=focus}"
+                                          IsChecked="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=focus-sidebar}"
+                                          Classes="view-toggle-btn" />
+                            <ToggleButton Content="Graph" Tag="focus-viz" Click="OnToggleFocusGraphClicked"
+                                          IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=focus}"
+                                          IsChecked="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=focus-viz}"
+                                          Classes="view-toggle-btn" />
+                            <ToggleButton Content="Editor" Tag="focus-editor" Click="OnToggleFocusEditorClicked"
+                                          IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=focus}"
+                                          IsChecked="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=focus-editor}"
+                                          Classes="view-toggle-btn" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding StatusMessage}" Classes="muted" VerticalAlignment="Center" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    
+                    <!-- Right: Actions -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+                        <Button Content="◀" Click="OnEditorBackClicked" IsEnabled="{Binding CanNavigateEditorBack}" Classes="btn btn-sm" ToolTip.Tip="Go Back" />
+                        <Button Content="▶" Click="OnEditorForwardClicked" IsEnabled="{Binding CanNavigateEditorForward}" Classes="btn btn-sm" ToolTip.Tip="Go Forward" />
+                        <Border Width="1" Height="16" Background="{DynamicResource BorderSubtleBrush}" />
+                        <Button Content="📁" Click="OnSelectRepositoryClicked" Classes="btn btn-sm" ToolTip.Tip="Select Repository" />
+                        <Button Content="↓" Click="OnFetchAllClicked" Classes="btn btn-sm" ToolTip.Tip="Fetch all remotes" IsEnabled="{Binding IsLoading, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
+                        <Button Click="OnPullClicked" Classes="btn btn-sm" ToolTip.Tip="Pull current branch" IsEnabled="{Binding IsLoading, Converter={x:Static conv:BooleanNegationConverter.Instance}}">
+                            <TextBlock Text="⤓" />
+                        </Button>
+                        <CheckBox Content="Rebase" IsChecked="{Binding PullWithRebase}" VerticalAlignment="Center" FontSize="10" />
+                        <Button Click="OnRefreshClicked" Classes="btn btn-sm" ToolTip.Tip="Refresh" IsEnabled="{Binding IsLoading, Converter={x:Static conv:BooleanNegationConverter.Instance}}">
+                            <TextBlock Text="↻" Classes.spinning="{Binding IsLoading}" />
+                        </Button>
+                        <Button Content="⌘" Click="OnOpenTerminalClicked" Classes="btn btn-sm" ToolTip.Tip="Open Terminal" />
+                        <Button Content="⚙" Click="OnOpenSettingsClicked" Classes="btn btn-sm" ToolTip.Tip="Settings" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border DockPanel.Dock="Top" Classes="banner" IsVisible="{Binding IsBannerVisible}" Padding="8">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <Border Width="4" Background="{Binding BannerKind, Converter={x:Static conv:NotificationKindToBrushConverter.Instance}}" />
+                    <TextBlock Grid.Column="1" Text="{Binding BannerMessage}" TextWrapping="Wrap" />
+                    <Button Grid.Column="2" Content="✕" Classes="btn" Click="OnDismissBannerClicked" />
+                </Grid>
+            </Border>
+
+            <Border Margin="0" Classes="canvas-surface">
+                <Grid>
+                    <!-- Empty state when no repository is selected -->
+                    <StackPanel Classes="empty-state" IsVisible="{Binding RepoPath, Converter={x:Static conv:ObjectNullConverter.Instance}}">
+                        <TextBlock Text="◈" Classes="empty-icon" />
+                        <TextBlock Text="Welcome to Ledger" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" />
+                        <TextBlock Text="Select a git repository to view your branches, worktrees and pull requests" 
+                                   Classes="muted" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="400" TextWrapping="Wrap" Margin="0,8,0,16" />
+                        <Button Content="📁 Select Repository" Click="OnSelectRepositoryClicked" Classes="btn btn-large btn-primary" HorizontalAlignment="Center" />
+                    </StackPanel>
+
+                      <Grid IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=radar}"
+                          ColumnDefinitions="*,*,*,*,*,*,*" ColumnSpacing="1" Background="{DynamicResource BorderSubtleBrush}" MinWidth="0">
+                    <!-- Pull Requests -->
+                                <Border Grid.Column="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnIndexConverter.Instance}, ConverterParameter=radar-prs}"
+                                    Classes="panel list-panel canvas-column"
+                                    Tag="radar-prs" DragDrop.AllowDrop="True" DragDrop.DragOver="OnCanvasColumnDragOver" DragDrop.Drop="OnCanvasColumnDrop" PointerPressed="OnCanvasColumnDragStart"
+                            IsVisible="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=radar-prs}"
+                            Width="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnWidthConverter.Instance}, ConverterParameter=radar-prs}"
+                            MinWidth="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnMinWidthConverter.Instance}, ConverterParameter=radar-prs}">
+                        <DockPanel LastChildFill="True">
+                            <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="radar-prs" DragDelta="OnCanvasColumnResizeDragDelta" />
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="⬡" />
+                                    <TextBlock Text="Pull Requests" Classes="column-title" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding PullRequestActiveFilter}" IsVisible="{Binding PullRequestActiveFilter, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" Classes="active-filter-badge" />
+                                <ToggleButton Grid.Column="2" IsChecked="{Binding PullRequestFiltersOpen}" Content="🔎" Classes="filter-toggle" />
+                                <Border Grid.Column="3" Classes="count-badge">
+                                    <TextBlock Text="{Binding FilteredPullRequests.Count}" />
+                                </Border>
+                            </Grid>
+                            <StackPanel DockPanel.Dock="Top" IsVisible="{Binding PullRequestFiltersOpen}" Margin="0,6,0,6" Spacing="4">
+                                <TextBlock Text="Search" Classes="muted" />
+                                <TextBox Text="{Binding PullRequestSearch}" Watermark="Title or branch..." />
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding FilteredPullRequests}" SelectedItem="{Binding SelectedPullRequest}" DoubleTapped="OnPullRequestDoubleTapped">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Open" Click="OnOpenPullRequestClicked" />
+                                        <MenuItem Header="Checkout" Click="OnCheckoutPullRequestClicked" />
+                                        <MenuItem Header="Merge" Click="OnMergePullRequestClicked" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Title}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <TextBlock Text="{Binding HeadRef}" Classes="muted" FontSize="10" />
+                                                <Border Classes="badge warning" Padding="2,0" IsVisible="{Binding IsDraft}">
+                                                    <TextBlock Text="draft" FontSize="9" />
+                                                </Border>
+                                                <Border Classes="badge info" Padding="2,0" IsVisible="{Binding ReviewDecision, Converter={x:Static conv:StringNotEmptyConverter.Instance}}">
+                                                    <TextBlock Text="{Binding ReviewDecision}" FontSize="9" />
+                                                </Border>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="No pull requests" Classes="muted" IsVisible="{Binding FilteredPullRequests.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Branches -->
+                                    <Border Grid.Column="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnIndexConverter.Instance}, ConverterParameter=radar-branches}"
+                                        Classes="panel list-panel canvas-column"
+                                        Tag="radar-branches" DragDrop.AllowDrop="True" DragDrop.DragOver="OnCanvasColumnDragOver" DragDrop.Drop="OnCanvasColumnDrop" PointerPressed="OnCanvasColumnDragStart"
+                            IsVisible="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=radar-branches}"
+                            Width="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnWidthConverter.Instance}, ConverterParameter=radar-branches}"
+                            MinWidth="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnMinWidthConverter.Instance}, ConverterParameter=radar-branches}">
+                        <DockPanel LastChildFill="True">
+                                <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="radar-branches" DragDelta="OnCanvasColumnResizeDragDelta" />
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="⎇" />
+                                    <TextBlock Text="Branches" Classes="column-title" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding BranchActiveFilter}" IsVisible="{Binding BranchActiveFilter, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" Classes="active-filter-badge" />
+                                <ToggleButton Grid.Column="2" IsChecked="{Binding BranchFiltersOpen}" Content="🔎" Classes="filter-toggle" />
+                                <Border Grid.Column="3" Classes="count-badge">
+                                    <TextBlock Text="{Binding FilteredLocalBranches.Count}" />
+                                </Border>
+                            </Grid>
+                            <StackPanel DockPanel.Dock="Top" IsVisible="{Binding BranchFiltersOpen}" Margin="0,6,0,6" Spacing="4">
+                                <TextBlock Text="Search" Classes="muted" />
+                                <TextBox Text="{Binding BranchSearch}" Watermark="Branch name..." />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ComboBox ItemsSource="{Binding BranchFilterOptions}" SelectedItem="{Binding BranchFilter}" Width="130" />
+                                    <ComboBox ItemsSource="{Binding BranchSortOptions}" SelectedItem="{Binding BranchSort}" Width="130" />
+                                </StackPanel>
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding FilteredLocalBranches}" SelectedItem="{Binding SelectedBranch}" DoubleTapped="OnBranchDoubleTapped">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Checkout" Click="OnCheckoutBranchClicked" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Spacing="1">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <TextBlock Text="{Binding Name}" FontSize="11" />
+                                                <Border Classes="badge success" Padding="2,0" IsVisible="{Binding IsCurrent}">
+                                                    <TextBlock Text="✓" FontSize="9" />
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Subject}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="No branches" Classes="muted" IsVisible="{Binding FilteredLocalBranches.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Worktrees -->
+                                    <Border Grid.Column="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnIndexConverter.Instance}, ConverterParameter=radar-worktrees}"
+                                        Classes="panel list-panel canvas-column"
+                                        Tag="radar-worktrees" DragDrop.AllowDrop="True" DragDrop.DragOver="OnCanvasColumnDragOver" DragDrop.Drop="OnCanvasColumnDrop" PointerPressed="OnCanvasColumnDragStart"
+                            IsVisible="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=radar-worktrees}"
+                            Width="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnWidthConverter.Instance}, ConverterParameter=radar-worktrees}"
+                            MinWidth="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnMinWidthConverter.Instance}, ConverterParameter=radar-worktrees}">
+                        <DockPanel LastChildFill="True">
+                                <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="radar-worktrees" DragDelta="OnCanvasColumnResizeDragDelta" />
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="⧉" />
+                                    <TextBlock Text="Worktrees" Classes="column-title" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding WorktreeActiveFilter}" IsVisible="{Binding WorktreeActiveFilter, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" Classes="active-filter-badge" />
+                                <ToggleButton Grid.Column="2" IsChecked="{Binding WorktreeFiltersOpen}" Content="🔎" Classes="filter-toggle" />
+                                <Border Grid.Column="3" Classes="count-badge">
+                                    <TextBlock Text="{Binding FilteredWorktrees.Count}" />
+                                </Border>
+                            </Grid>
+                            <StackPanel DockPanel.Dock="Top" IsVisible="{Binding WorktreeFiltersOpen}" Margin="0,6,0,6" Spacing="4">
+                                <TextBlock Text="Search" Classes="muted" />
+                                <TextBox Text="{Binding WorktreeSearch}" Watermark="Path or branch..." />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ComboBox ItemsSource="{Binding WorktreeParentFilterOptions}" SelectedItem="{Binding WorktreeParentFilter}" Width="120" />
+                                    <ComboBox ItemsSource="{Binding WorktreeSortOptions}" SelectedItem="{Binding WorktreeSort}" Width="130" />
+                                </StackPanel>
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding FilteredWorktrees}" SelectedItem="{Binding SelectedWorktree}" DoubleTapped="OnWorktreeDoubleTapped">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Checkout Branch" Click="OnCheckoutWorktreeClicked" />
+                                        <MenuItem Header="Apply Changes" Click="OnApplyWorktreeClicked" />
+                                        <MenuItem Header="Rescue" Click="OnRescueWorktreeClicked" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Path}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Branch}" Classes="muted" FontSize="10" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="No worktrees" Classes="muted" IsVisible="{Binding FilteredWorktrees.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Stashes -->
+                                    <Border Grid.Column="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnIndexConverter.Instance}, ConverterParameter=radar-stashes}"
+                                        Classes="panel list-panel canvas-column"
+                                        Tag="radar-stashes" DragDrop.AllowDrop="True" DragDrop.DragOver="OnCanvasColumnDragOver" DragDrop.Drop="OnCanvasColumnDrop" PointerPressed="OnCanvasColumnDragStart"
+                            IsVisible="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=radar-stashes}"
+                            Width="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnWidthConverter.Instance}, ConverterParameter=radar-stashes}"
+                            MinWidth="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnMinWidthConverter.Instance}, ConverterParameter=radar-stashes}">
+                        <DockPanel LastChildFill="True">
+                                <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="radar-stashes" DragDelta="OnCanvasColumnResizeDragDelta" />
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="⊡" />
+                                    <TextBlock Text="Stashes" Classes="column-title" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding StashActiveFilter}" IsVisible="{Binding StashActiveFilter, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" Classes="active-filter-badge" />
+                                <ToggleButton Grid.Column="2" IsChecked="{Binding StashFiltersOpen}" Content="🔎" Classes="filter-toggle" />
+                                <Border Grid.Column="3" Classes="count-badge">
+                                    <TextBlock Text="{Binding FilteredStashes.Count}" />
+                                </Border>
+                            </Grid>
+                            <StackPanel DockPanel.Dock="Top" IsVisible="{Binding StashFiltersOpen}" Margin="0,6,0,6" Spacing="4">
+                                <TextBlock Text="Search" Classes="muted" />
+                                <TextBox Text="{Binding StashSearch}" Watermark="Message..." />
+                                <ComboBox ItemsSource="{Binding StashSortOptions}" SelectedItem="{Binding StashSort}" Width="140" />
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding FilteredStashes}" SelectedItem="{Binding SelectedStash}" DoubleTapped="OnStashDoubleTapped">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Apply" Click="OnApplyStashClicked" />
+                                        <MenuItem Header="Pop" Click="OnPopStashClicked" />
+                                        <MenuItem Header="Drop" Click="OnDropStashClicked" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Reference}" FontSize="11" />
+                                            <TextBlock Text="{Binding Message}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="No stashes" Classes="muted" IsVisible="{Binding FilteredStashes.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Remotes -->
+                                    <Border Grid.Column="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnIndexConverter.Instance}, ConverterParameter=radar-remotes}"
+                                        Classes="panel list-panel canvas-column"
+                                        Tag="radar-remotes" DragDrop.AllowDrop="True" DragDrop.DragOver="OnCanvasColumnDragOver" DragDrop.Drop="OnCanvasColumnDrop" PointerPressed="OnCanvasColumnDragStart"
+                            IsVisible="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=radar-remotes}"
+                            Width="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnWidthConverter.Instance}, ConverterParameter=radar-remotes}"
+                            MinWidth="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnMinWidthConverter.Instance}, ConverterParameter=radar-remotes}">
+                        <DockPanel LastChildFill="True">
+                                <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="radar-remotes" DragDelta="OnCanvasColumnResizeDragDelta" />
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="◈" />
+                                    <TextBlock Text="Remotes" Classes="column-title" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding BranchActiveFilter}" IsVisible="{Binding BranchActiveFilter, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" Classes="active-filter-badge" />
+                                <ToggleButton Grid.Column="2" IsChecked="{Binding BranchFiltersOpen}" Content="🔎" Classes="filter-toggle" />
+                                <Border Grid.Column="3" Classes="count-badge">
+                                    <TextBlock Text="{Binding FilteredRemoteBranches.Count}" />
+                                </Border>
+                            </Grid>
+                            <StackPanel DockPanel.Dock="Top" IsVisible="{Binding BranchFiltersOpen}" Margin="0,6,0,6" Spacing="4">
+                                <TextBlock Text="Search" Classes="muted" />
+                                <TextBox Text="{Binding BranchSearch}" Watermark="Remote name..." />
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding FilteredRemoteBranches}" SelectedItem="{Binding SelectedBranch}" DoubleTapped="OnRemoteBranchDoubleTapped">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Checkout Remote" Click="OnCheckoutRemoteBranchClicked" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Name}" FontSize="11" />
+                                            <TextBlock Text="{Binding Subject}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="No remotes" Classes="muted" FontSize="10" IsVisible="{Binding FilteredRemoteBranches.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Commits -->
+                                    <Border Grid.Column="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnIndexConverter.Instance}, ConverterParameter=radar-commits}"
+                                        Classes="panel list-panel canvas-column"
+                                        Tag="radar-commits" DragDrop.AllowDrop="True" DragDrop.DragOver="OnCanvasColumnDragOver" DragDrop.Drop="OnCanvasColumnDrop" PointerPressed="OnCanvasColumnDragStart"
+                            IsVisible="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=radar-commits}"
+                            Width="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnWidthConverter.Instance}, ConverterParameter=radar-commits}"
+                            MinWidth="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnMinWidthConverter.Instance}, ConverterParameter=radar-commits}">
+                        <DockPanel LastChildFill="True">
+                                <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="radar-commits" DragDelta="OnCanvasColumnResizeDragDelta" />
+                            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="◉" />
+                                    <TextBlock Text="Commits" Classes="column-title" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding CommitActiveFilter}" IsVisible="{Binding CommitActiveFilter, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" Classes="active-filter-badge" />
+                                <ToggleButton Grid.Column="2" IsChecked="{Binding CommitFiltersOpen}" Content="🔎" Classes="filter-toggle" />
+                                <Border Grid.Column="3" Classes="count-badge">
+                                    <TextBlock Text="{Binding FilteredCommits.Count}" />
+                                </Border>
+                            </Grid>
+                            <StackPanel DockPanel.Dock="Top" IsVisible="{Binding CommitFiltersOpen}" Margin="0,6,0,6" Spacing="4">
+                                <TextBlock Text="Search" Classes="muted" />
+                                <TextBox Text="{Binding CommitSearch}" Watermark="Message, author, hash..." />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ComboBox ItemsSource="{Binding CommitFilterOptions}" SelectedItem="{Binding CommitFilter}" Width="130" />
+                                    <ComboBox ItemsSource="{Binding CommitSortOptions}" SelectedItem="{Binding CommitSort}" Width="130" />
+                                </StackPanel>
+                            </StackPanel>
+                            <Border DockPanel.Dock="Top" IsVisible="{Binding HasWorkingChanges}" Margin="0,4,0,6" Classes="panel">
+                                <StackPanel Spacing="1">
+                                    <TextBlock Text="Uncommitted changes" FontSize="11" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{Binding StagedFiles.Count, StringFormat=Staged: {0}}" Classes="muted" FontSize="10" />
+                                        <TextBlock Text="{Binding UnstagedFiles.Count, StringFormat=Unstaged: {0}}" Classes="muted" FontSize="10" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <ListBox x:Name="CommitListBox" ItemsSource="{Binding FilteredCommits}" SelectedItem="{Binding SelectedCommit}">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Checkout Commit" Click="OnCheckoutCommitClicked" />
+                                        <MenuItem Header="Reset (Soft)" Click="OnResetCommitSoftClicked" />
+                                        <MenuItem Header="Reset (Mixed)" Click="OnResetCommitMixedClicked" />
+                                        <MenuItem Header="Reset (Hard)" Click="OnResetCommitHardClicked" />
+                                        <MenuItem Header="Copy Commit Hash" Click="OnCopyCommitHashClicked" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Subject}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding ShortHash}" Classes="muted" FontSize="10" />
+                                                <TextBlock Text="{Binding Author}" Classes="muted" FontSize="10" />
+                                                <TextBlock Text="{Binding Date, StringFormat={}{0:MMM dd}}" Classes="muted" FontSize="10" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <Button Content="Load more commits..." Click="OnLoadMoreCommitsClicked" 
+                                    Classes="btn btn-sm" HorizontalAlignment="Stretch" 
+                                    IsVisible="{Binding HasMoreCommits}"
+                                    IsEnabled="{Binding !IsLoadingMoreCommits}" />
+                            <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" 
+                                        IsVisible="{Binding IsLoadingMoreCommits}">
+                                <TextBlock Text="⟳" Classes="spinning" FontSize="12" />
+                                <TextBlock Text="Loading..." Classes="muted" FontSize="10" />
+                            </StackPanel>
+                            <TextBlock Text="No commits" Classes="muted" FontSize="10" IsVisible="{Binding FilteredCommits.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Editor -->
+                                    <Border Grid.Column="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnIndexConverter.Instance}, ConverterParameter=radar-editor}"
+                                        Classes="panel canvas-column" Padding="8"
+                                        Tag="radar-editor" DragDrop.AllowDrop="True" DragDrop.DragOver="OnCanvasColumnDragOver" DragDrop.Drop="OnCanvasColumnDrop" PointerPressed="OnCanvasColumnDragStart"
+                            IsVisible="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=radar-editor}"
+                            Width="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnWidthConverter.Instance}, ConverterParameter=radar-editor}"
+                            MinWidth="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnMinWidthConverter.Instance}, ConverterParameter=radar-editor}">
+                        <DockPanel LastChildFill="True">
+                            <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="radar-editor" DragDelta="OnCanvasColumnResizeDragDelta" />
+                            <viz:EditorSlot />
+                        </DockPanel>
+                    </Border>
+                </Grid>
+                    <Grid IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=focus}"
+                          ColumnDefinitions="Auto,*,Auto" ColumnSpacing="1" Background="{DynamicResource BorderSubtleBrush}" MinWidth="0">
+                    <!-- Sidebar -->
+                            <Border Grid.Column="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnIndexConverter.Instance}, ConverterParameter=focus-sidebar}"
+                                Classes="panel canvas-column" Padding="8"
+                                Tag="focus-sidebar" DragDrop.AllowDrop="True" DragDrop.DragOver="OnCanvasColumnDragOver" DragDrop.Drop="OnCanvasColumnDrop" PointerPressed="OnCanvasColumnDragStart"
+                            IsVisible="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=focus-sidebar}"
+                            Width="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnWidthConverter.Instance}, ConverterParameter=focus-sidebar}"
+                            MinWidth="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnMinWidthConverter.Instance}, ConverterParameter=focus-sidebar}">
+                        <DockPanel LastChildFill="True">
+                            <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="focus-sidebar" DragDelta="OnCanvasColumnResizeDragDelta" />
+                            <DockPanel LastChildFill="True">
+                            <Border Classes="sidebar-header" Padding="6,4" DockPanel.Dock="Top">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                    <TextBlock Text="Focus" FontWeight="SemiBold" FontSize="11" />
+                                    <Button Content="{Binding SidebarExpandAllText}" Click="OnToggleSidebarSectionsClicked"
+                                            Classes="btn btn-xs sidebar-action" />
+                                </Grid>
+                            </Border>
+
+                            <Button Classes="uncommitted-entry" Click="OnOpenStagingFromSidebarClicked" DockPanel.Dock="Top">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Uncommitted Changes" FontWeight="SemiBold" FontSize="11" />
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="{Binding TotalAdditions, StringFormat=+{0}}" FontSize="10" Foreground="{DynamicResource SuccessBrush}" />
+                                            <TextBlock Text="{Binding TotalDeletions, StringFormat=-{0}}" FontSize="10" Foreground="{DynamicResource ErrorBrush}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right">
+                                        <Border Classes="badge info" Padding="4,1">
+                                            <TextBlock Text="{Binding StagedFiles.Count, StringFormat=Staged {0}}" FontSize="9" />
+                                        </Border>
+                                        <Border Classes="badge warning" Padding="4,1">
+                                            <TextBlock Text="{Binding UnstagedFiles.Count, StringFormat=Unstaged {0}}" FontSize="9" />
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel x:Name="SidebarSectionsPanel" Spacing="6">
+                            <Expander Tag="pull-requests" IsExpanded="{Binding SidebarPullRequestsExpanded}" Classes="sidebar-section"
+                                      DragDrop.AllowDrop="True" DragDrop.DragOver="OnSidebarSectionDragOver" DragDrop.Drop="OnSidebarSectionDrop">
+                                <Expander.Header>
+                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="4">
+                                        <Button Grid.Column="0" Content="≡" Classes="drag-handle" Tag="pull-requests"
+                                                PointerPressed="OnSidebarSectionDragStart" />
+                                        <TextBlock Grid.Column="1" Text="⬡" FontSize="11" />
+                                        <TextBlock Grid.Column="2" Text="Pull Requests" FontWeight="SemiBold" FontSize="11" />
+                                        <TextBlock Grid.Column="3" Text="{Binding FilteredPullRequests.Count}" FontSize="10" />
+                                        <ToggleButton Grid.Column="4" IsChecked="{Binding SidebarPullRequestsFilterOpen}" Content="🔎" Classes="filter-toggle" />
+                                    </Grid>
+                                </Expander.Header>
+                                <StackPanel Spacing="4">
+                                    <Border Classes="filter-panel" IsVisible="{Binding SidebarPullRequestsFilterOpen}">
+                                        <TextBox Text="{Binding PullRequestSearch}" Watermark="Filter PRs..." FontSize="10" />
+                                    </Border>
+                                    <ListBox ItemsSource="{Binding FilteredPullRequests}" SelectedItem="{Binding SelectedPullRequest}" DoubleTapped="OnPullRequestDoubleTapped">
+                                        <ListBox.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Open" Click="OnOpenPullRequestClicked" />
+                                                <MenuItem Header="Checkout" Click="OnCheckoutPullRequestClicked" />
+                                                <MenuItem Header="Merge" Click="OnMergePullRequestClicked" />
+                                            </ContextMenu>
+                                        </ListBox.ContextMenu>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="{Binding Title}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding HeadRef}" Classes="muted" FontSize="10" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                    <TextBlock Text="No pull requests" Classes="muted" FontSize="10" IsVisible="{Binding FilteredPullRequests.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                                </StackPanel>
+                            </Expander>
+
+                            <Expander Tag="branches" IsExpanded="{Binding SidebarBranchesExpanded}" Classes="sidebar-section"
+                                      DragDrop.AllowDrop="True" DragDrop.DragOver="OnSidebarSectionDragOver" DragDrop.Drop="OnSidebarSectionDrop">
+                                <Expander.Header>
+                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="4">
+                                        <Button Grid.Column="0" Content="≡" Classes="drag-handle" Tag="branches"
+                                                PointerPressed="OnSidebarSectionDragStart" />
+                                        <TextBlock Grid.Column="1" Text="⎇" FontSize="11" />
+                                        <TextBlock Grid.Column="2" Text="Branches" FontWeight="SemiBold" FontSize="11" />
+                                        <TextBlock Grid.Column="3" Text="{Binding FilteredLocalBranches.Count}" FontSize="10" />
+                                        <Button Grid.Column="4" Content="+" Click="OnCreateBranchFromSidebarClicked" Classes="btn btn-xs sidebar-action" />
+                                        <ToggleButton Grid.Column="5" IsChecked="{Binding SidebarBranchesFilterOpen}" Content="🔎" Classes="filter-toggle" />
+                                    </Grid>
+                                </Expander.Header>
+                                <StackPanel Spacing="4">
+                                    <Border Classes="filter-panel" IsVisible="{Binding SidebarBranchesFilterOpen}">
+                                        <TextBox Text="{Binding BranchSearch}" Watermark="Filter branches..." />
+                                    </Border>
+                                    <ListBox ItemsSource="{Binding FilteredLocalBranches}" SelectedItem="{Binding SelectedBranch}" DoubleTapped="OnBranchDoubleTapped">
+                                        <ListBox.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Checkout" Click="OnCheckoutBranchClicked" />
+                                            </ContextMenu>
+                                        </ListBox.ContextMenu>
+                                    </ListBox>
+                                    <TextBlock Text="No branches" Classes="muted" FontSize="10" IsVisible="{Binding FilteredLocalBranches.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                                </StackPanel>
+                            </Expander>
+
+                            <Expander Tag="remotes" IsExpanded="{Binding SidebarRemotesExpanded}" Classes="sidebar-section"
+                                      DragDrop.AllowDrop="True" DragDrop.DragOver="OnSidebarSectionDragOver" DragDrop.Drop="OnSidebarSectionDrop">
+                                <Expander.Header>
+                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="4">
+                                        <Button Grid.Column="0" Content="≡" Classes="drag-handle" Tag="remotes"
+                                                PointerPressed="OnSidebarSectionDragStart" />
+                                        <TextBlock Grid.Column="1" Text="◈" FontSize="11" />
+                                        <TextBlock Grid.Column="2" Text="Remotes" FontWeight="SemiBold" FontSize="11" />
+                                        <TextBlock Grid.Column="3" Text="{Binding FilteredRemoteBranches.Count}" FontSize="10" />
+                                        <ToggleButton Grid.Column="4" IsChecked="{Binding SidebarRemotesFilterOpen}" Content="🔎" Classes="filter-toggle" />
+                                    </Grid>
+                                </Expander.Header>
+                                <StackPanel Spacing="4">
+                                    <Border Classes="filter-panel" IsVisible="{Binding SidebarRemotesFilterOpen}">
+                                        <TextBox Text="{Binding BranchSearch}" Watermark="Filter remotes..." FontSize="10" />
+                                    </Border>
+                                    <ListBox ItemsSource="{Binding FilteredRemoteBranches}" SelectedItem="{Binding SelectedBranch}" DoubleTapped="OnRemoteBranchDoubleTapped">
+                                        <ListBox.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Checkout Remote" Click="OnCheckoutRemoteBranchClicked" />
+                                            </ContextMenu>
+                                        </ListBox.ContextMenu>
+                                    </ListBox>
+                                    <TextBlock Text="No remote branches" Classes="muted" FontSize="10" IsVisible="{Binding FilteredRemoteBranches.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                                </StackPanel>
+                            </Expander>
+
+                            <Expander Tag="worktrees" IsExpanded="{Binding SidebarWorktreesExpanded}" Classes="sidebar-section"
+                                      DragDrop.AllowDrop="True" DragDrop.DragOver="OnSidebarSectionDragOver" DragDrop.Drop="OnSidebarSectionDrop">
+                                <Expander.Header>
+                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="4">
+                                        <Button Grid.Column="0" Content="≡" Classes="drag-handle" Tag="worktrees"
+                                                PointerPressed="OnSidebarSectionDragStart" />
+                                        <TextBlock Grid.Column="1" Text="⊙" FontSize="11" />
+                                        <TextBlock Grid.Column="2" Text="Worktrees" FontWeight="SemiBold" FontSize="11" />
+                                        <TextBlock Grid.Column="3" Text="{Binding FilteredWorktrees.Count}" FontSize="10" />
+                                        <Button Grid.Column="4" Content="+" Click="OnCreateWorktreeFromSidebarClicked" Classes="btn btn-xs sidebar-action" />
+                                        <ToggleButton Grid.Column="5" IsChecked="{Binding SidebarWorktreesFilterOpen}" Content="🔎" Classes="filter-toggle" />
+                                    </Grid>
+                                </Expander.Header>
+                                <StackPanel Spacing="4">
+                                    <Border Classes="filter-panel" IsVisible="{Binding SidebarWorktreesFilterOpen}">
+                                        <TextBox Text="{Binding WorktreeSearch}" Watermark="Filter worktrees..." FontSize="10" />
+                                    </Border>
+                                    <ListBox ItemsSource="{Binding FilteredWorktrees}" SelectedItem="{Binding SelectedWorktree}" DoubleTapped="OnWorktreeDoubleTapped">
+                                        <ListBox.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Checkout Branch" Click="OnCheckoutWorktreeClicked" />
+                                                <MenuItem Header="Apply Changes" Click="OnApplyWorktreeClicked" />
+                                                <MenuItem Header="Rescue" Click="OnRescueWorktreeClicked" />
+                                                <MenuItem Header="Open in Finder" Click="OnOpenWorktreeInFinderClicked" />
+                                                <MenuItem Header="Delete" Click="OnDeleteWorktreeClicked" />
+                                            </ContextMenu>
+                                        </ListBox.ContextMenu>
+                                    </ListBox>
+                                    <TextBlock Text="No worktrees" Classes="muted" FontSize="10" IsVisible="{Binding FilteredWorktrees.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                                </StackPanel>
+                            </Expander>
+
+                            <Expander Tag="stashes" IsExpanded="{Binding SidebarStashesExpanded}" Classes="sidebar-section"
+                                      DragDrop.AllowDrop="True" DragDrop.DragOver="OnSidebarSectionDragOver" DragDrop.Drop="OnSidebarSectionDrop">
+                                <Expander.Header>
+                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="4">
+                                        <Button Grid.Column="0" Content="≡" Classes="drag-handle" Tag="stashes"
+                                                PointerPressed="OnSidebarSectionDragStart" />
+                                        <TextBlock Grid.Column="1" Text="⊡" FontSize="11" />
+                                        <TextBlock Grid.Column="2" Text="Stashes" FontWeight="SemiBold" FontSize="11" />
+                                        <TextBlock Grid.Column="3" Text="{Binding FilteredStashes.Count}" FontSize="10" />
+                                        <ToggleButton Grid.Column="4" IsChecked="{Binding SidebarStashesFilterOpen}" Content="🔎" Classes="filter-toggle" />
+                                    </Grid>
+                                </Expander.Header>
+                                <StackPanel Spacing="4">
+                                    <Border Classes="filter-panel" IsVisible="{Binding SidebarStashesFilterOpen}">
+                                        <TextBox Text="{Binding StashSearch}" Watermark="Filter stashes..." FontSize="10" />
+                                    </Border>
+                                    <ListBox ItemsSource="{Binding FilteredStashes}" SelectedItem="{Binding SelectedStash}" DoubleTapped="OnStashDoubleTapped">
+                                        <ListBox.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="Apply" Click="OnApplyStashClicked" />
+                                                <MenuItem Header="Pop" Click="OnPopStashClicked" />
+                                                <MenuItem Header="Drop" Click="OnDropStashClicked" />
+                                            </ContextMenu>
+                                        </ListBox.ContextMenu>
+                                    </ListBox>
+                                    <TextBlock Text="No stashes" Classes="muted" FontSize="10" IsVisible="{Binding FilteredStashes.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                                </StackPanel>
+                            </Expander>
+
+                            <Expander Tag="repos" IsExpanded="{Binding SidebarReposExpanded}" Classes="sidebar-section"
+                                      DragDrop.AllowDrop="True" DragDrop.DragOver="OnSidebarSectionDragOver" DragDrop.Drop="OnSidebarSectionDrop">
+                                <Expander.Header>
+                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="4">
+                                        <Button Grid.Column="0" Content="≡" Classes="drag-handle" Tag="repos"
+                                                PointerPressed="OnSidebarSectionDragStart" />
+                                        <TextBlock Grid.Column="1" Text="⌂" FontSize="11" />
+                                        <TextBlock Grid.Column="2" Text="Repositories" FontWeight="SemiBold" FontSize="11" />
+                                        <TextBlock Grid.Column="3" Text="{Binding FilteredOpenRepos.Count}" FontSize="10" />
+                                        <ToggleButton Grid.Column="4" IsChecked="{Binding SidebarReposFilterOpen}" Content="🔎" Classes="filter-toggle" />
+                                    </Grid>
+                                </Expander.Header>
+                                <StackPanel Spacing="6">
+                                    <Border Classes="filter-panel" IsVisible="{Binding SidebarReposFilterOpen}">
+                                        <TextBox Text="{Binding RepoSearch}" Watermark="Filter repos..." FontSize="10" />
+                                    </Border>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Open" Classes="muted" FontSize="10" />
+                                        <ItemsControl ItemsSource="{Binding FilteredOpenRepos}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                        <Button Grid.Column="0" Click="OnSwitchOpenRepoClicked" Tag="{Binding}" Classes="repo-item">
+                                                            <StackPanel Spacing="1">
+                                                                <TextBlock Text="{Binding Name}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Path}" Classes="muted" FontSize="9" TextTrimming="CharacterEllipsis" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                        <Button Grid.Column="1" Content="×" Click="OnCloseOpenRepoClicked" Tag="{Binding}" Classes="repo-close" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="No open repositories" Classes="muted" FontSize="10"
+                                                   IsVisible="{Binding FilteredOpenRepos.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Nearby" Classes="muted" FontSize="10" />
+                                        <ItemsControl ItemsSource="{Binding FilteredSiblingRepos}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Click="OnSwitchSiblingRepoClicked" Tag="{Binding}" Classes="repo-item">
+                                                        <StackPanel Spacing="1">
+                                                            <TextBlock Text="{Binding Name}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Path}" Classes="muted" FontSize="9" TextTrimming="CharacterEllipsis" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="No nearby repositories" Classes="muted" FontSize="10"
+                                                   IsVisible="{Binding FilteredSiblingRepos.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Expander>
+                            </StackPanel>
+                            </ScrollViewer>
+                            </DockPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Viz Column -->
+                            <Border Grid.Column="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnIndexConverter.Instance}, ConverterParameter=focus-viz}"
+                                Classes="panel canvas-column" Padding="6"
+                                Tag="focus-viz" DragDrop.AllowDrop="True" DragDrop.DragOver="OnCanvasColumnDragOver" DragDrop.Drop="OnCanvasColumnDrop" PointerPressed="OnCanvasColumnDragStart"
+                            IsVisible="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=focus-viz}"
+                            MinWidth="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnMinWidthConverter.Instance}, ConverterParameter=focus-viz}"
+                            Width="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnWidthConverter.Instance}, ConverterParameter=focus-viz}">
+                        <DockPanel LastChildFill="True">
+                            <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="focus-viz" DragDelta="OnCanvasColumnResizeDragDelta" />
+                            <viz:VizSlot />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Editor Column -->
+                            <Border Grid.Column="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnIndexConverter.Instance}, ConverterParameter=focus-editor}"
+                                Classes="panel canvas-column" Padding="6"
+                                Tag="focus-editor" DragDrop.AllowDrop="True" DragDrop.DragOver="OnCanvasColumnDragOver" DragDrop.Drop="OnCanvasColumnDrop" PointerPressed="OnCanvasColumnDragStart"
+                            IsVisible="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=focus-editor}"
+                            MinWidth="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnMinWidthConverter.Instance}, ConverterParameter=focus-editor}"
+                            Width="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnWidthConverter.Instance}, ConverterParameter=focus-editor}">
+                        <DockPanel LastChildFill="True">
+                            <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="focus-editor" DragDelta="OnCanvasColumnResizeDragDelta" />
+                            <viz:EditorSlot />
+                        </DockPanel>
+                    </Border>
+                </Grid>
+                    <Grid IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=graph}"
+                          Background="{DynamicResource BgPrimaryBrush}">
+                        <Border Classes="panel canvas-column" Padding="6">
+                            <viz:VizSlot />
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Border>
+        </DockPanel>
+
+        <Border Classes="dialog-backdrop" IsVisible="{Binding NewBranchDialogOpen}" ZIndex="2000">
+            <Border Classes="dialog-card">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Create Branch" FontWeight="SemiBold" FontSize="12" />
+                    <TextBox Text="{Binding NewBranchDialogName}" Watermark="Branch name" FontSize="11" />
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                        <Button Content="Cancel" Click="OnCancelNewBranchDialogClicked" Classes="btn btn-sm" />
+                        <Button Content="Create" Click="OnCreateNewBranchDialogClicked" Classes="btn btn-sm primary" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <Border Classes="dialog-backdrop" IsVisible="{Binding NewWorktreeDialogOpen}" ZIndex="2000">
+            <Border Classes="dialog-card">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Create Worktree" FontWeight="SemiBold" FontSize="12" />
+                    <CheckBox Content="Use existing branch" IsChecked="{Binding NewWorktreeUseExistingBranch}" FontSize="11" />
+                    <TextBox Text="{Binding NewWorktreeBranchName}" Watermark="New branch name" FontSize="11"
+                             IsVisible="{Binding NewWorktreeUseExistingBranch, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
+                    <TextBox Text="{Binding NewWorktreeExistingBranchName}" Watermark="Existing branch name" FontSize="11"
+                             IsVisible="{Binding NewWorktreeUseExistingBranch}" />
+                    <TextBox Text="{Binding NewWorktreePath}" Watermark="Worktree path" FontSize="11" />
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                        <Button Content="Cancel" Click="OnCancelNewWorktreeDialogClicked" Classes="btn btn-sm" />
+                        <Button Content="Create" Click="OnCreateNewWorktreeDialogClicked" Classes="btn btn-sm primary" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- Status Toast - centered at top like original -->
+        <ItemsControl ItemsSource="{Binding Toasts}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,60,0,0">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Spacing="8" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Classes="status-toast" Classes.status-success="{Binding Kind, Converter={x:Static conv:NotificationKindEqualsConverter.Instance}, ConverterParameter=success}"
+                            Classes.status-error="{Binding Kind, Converter={x:Static conv:NotificationKindEqualsConverter.Instance}, ConverterParameter=error}"
+                            Classes.status-info="{Binding Kind, Converter={x:Static conv:NotificationKindEqualsConverter.Instance}, ConverterParameter=info}"
+                            Padding="10,10,16,10" MaxWidth="500">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                            <!-- Status icon -->
+                            <TextBlock Grid.Column="0" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       Text="{Binding Kind, Converter={x:Static conv:NotificationKindToIconConverter.Instance}}"
+                                       Foreground="{Binding Kind, Converter={x:Static conv:NotificationKindToBrushConverter.Instance}}" />
+                            <!-- Status content -->
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="{Binding Message}" FontSize="12" FontWeight="Medium" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <!-- Dismiss button -->
+                            <Button Grid.Column="2" Content="×" FontSize="16" Padding="0,0,4,0" Classes="status-dismiss" Tag="{Binding}" Click="OnDismissToastClicked" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Grid>
+
+</Window>

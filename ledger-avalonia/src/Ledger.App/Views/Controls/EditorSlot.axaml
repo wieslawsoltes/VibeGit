@@ -1,0 +1,1395 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:Ledger.App.Converters"
+             xmlns:core="using:Ledger.Core"
+             xmlns:controls="using:Ledger.App.Controls"
+             x:CompileBindings="False"
+             x:Class="Ledger.App.Views.Controls.EditorSlot"
+             x:Name="EditorSlotRoot"
+             KeyDown="OnEditorSlotKeyDown">
+  <UserControl.Styles>
+    <Style Selector="ListBox.staging-diff-lines">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="ListBox.staging-diff-lines ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.staging-diff-lines ListBoxItem:selected">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.staging-diff-lines ListBoxItem:selected Border.diff-line">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+  </UserControl.Styles>
+  <TabControl SelectedIndex="{Binding FocusEditorTabIndex}">
+    <TabItem Header="Changes">
+      <!-- Main layout: flex column with header, file lists, diff, commit form -->
+      <DockPanel LastChildFill="True">
+        
+        <!-- 1. HEADER - top, fixed -->
+        <Border DockPanel.Dock="Top" Padding="12,8" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+          <DockPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Border Classes="badge info" Padding="6,2">
+                <TextBlock Text="Changes" FontSize="11" FontWeight="SemiBold" />
+              </Border>
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{Binding TotalAdditions, StringFormat=+{0}}" FontSize="11" Foreground="{DynamicResource SuccessBrush}" />
+                <TextBlock Text="{Binding TotalDeletions, StringFormat=-{0}}" FontSize="11" Foreground="{DynamicResource ErrorBrush}" />
+              </StackPanel>
+            </StackPanel>
+            <!-- Behind indicator on right -->
+            <Border Classes="behind-badge" IsVisible="{Binding IsBehind}" DockPanel.Dock="Right" HorizontalAlignment="Right"
+                    Background="#1Af59e0b" BorderBrush="#4Df59e0b" BorderThickness="1" CornerRadius="4" Padding="6,4">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Text="↓" FontSize="11" FontWeight="SemiBold" Foreground="#f59e0b" />
+                <TextBlock Text="{Binding BehindCount, StringFormat={}{0} behind}" FontSize="11" />
+              </StackPanel>
+            </Border>
+          </DockPanel>
+        </Border>
+
+        <!-- 2. COMMIT FORM - bottom, fixed -->
+        <Border DockPanel.Dock="Bottom" Padding="12,10" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
+          <StackPanel Spacing="8">
+            <TextBox Text="{Binding CommitSummary}" Watermark="Commit message (required)" FontSize="12" />
+            <TextBox Text="{Binding CommitDescription}" Watermark="Description (optional)" AcceptsReturn="True" 
+                     TextWrapping="Wrap" MinHeight="50" MaxHeight="80" FontSize="12" />
+            
+            <!-- Options -->
+            <StackPanel Spacing="6">
+              <!-- Create new branch -->
+              <CheckBox Content="Create new branch" IsChecked="{Binding CreateNewBranch}" FontSize="11" />
+              <Border IsVisible="{Binding CreateNewBranch}" Background="{DynamicResource BgTertiaryBrush}" 
+                      CornerRadius="4" Padding="8,6" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                <StackPanel Spacing="4">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <ComboBox ItemsSource="{Binding BranchFolderOptions}" SelectedItem="{Binding NewBranchFolder}" MinWidth="90" FontSize="11" />
+                    <TextBlock Text="/" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBox Text="{Binding NewBranchName}" Watermark="branch-name" MinWidth="140" FontSize="11" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding NewBranchFullName, StringFormat=→ {0}}" FontSize="11" Foreground="{DynamicResource AccentBrush}" 
+                             IsVisible="{Binding NewBranchFullName, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" />
+                </StackPanel>
+              </Border>
+              
+              <!-- Push after commit -->
+              <CheckBox FontSize="11" IsChecked="{Binding PushAfterCommit}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="Push to" />
+                  <TextBlock Text="{Binding TargetBranch}" FontFamily="Consolas,Menlo,monospace" Foreground="{DynamicResource AccentBrush}" />
+                  <TextBlock Text="after commit" />
+                </StackPanel>
+              </CheckBox>
+              
+              <!-- Create PR option -->
+              <StackPanel IsVisible="{Binding ShowCreatePROption}" Spacing="4">
+                <CheckBox Content="Create Pull Request after push" IsChecked="{Binding CreatePullRequest}" FontSize="11" />
+                <Border IsVisible="{Binding CreatePullRequest}" Background="{DynamicResource BgTertiaryBrush}" 
+                        CornerRadius="4" Padding="8,6" Margin="16,0,0,0" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1">
+                  <StackPanel Spacing="4">
+                    <TextBox Text="{Binding PrTitle}" Watermark="PR title (default: auto-generated)" FontSize="11" />
+                    <TextBox Text="{Binding PrBody}" Watermark="Description (optional)" AcceptsReturn="True" MaxHeight="50" FontSize="11" />
+                    <CheckBox Content="Create as draft" IsChecked="{Binding PrDraft}" FontSize="11" />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </StackPanel>
+
+            <!-- Behind prompt -->
+            <Border IsVisible="{Binding ShowBehindPrompt}" Background="#1Af59e0b" BorderBrush="#4Df59e0b" 
+                    BorderThickness="1" CornerRadius="6" Padding="10,8">
+              <StackPanel Spacing="6">
+                <TextBlock Text="{Binding BehindCount, StringFormat=⚠️ Origin has {0} new commit(s)}" FontSize="12" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Content="Pull &amp; Commit" Click="OnPullCommitClicked" Classes="btn primary btn-sm" />
+                  <Button Content="Commit Anyway" Click="OnCommitAnywayClicked" Classes="btn btn-sm" />
+                  <Button Content="Cancel" Click="OnCancelBehindPromptClicked" Classes="btn btn-sm" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <!-- Commit button -->
+            <Button Click="OnCommitClicked" IsEnabled="{Binding CanCommit}" Classes="btn primary" 
+                    IsVisible="{Binding !ShowBehindPrompt}" HorizontalAlignment="Stretch">
+              <TextBlock Text="{Binding CommitButtonText}" FontSize="12" />
+            </Button>
+          </StackPanel>
+        </Border>
+
+        <!-- 3. FILE LISTS - fixed max height, scrollable internally -->
+        <Border DockPanel.Dock="Top" MaxHeight="220" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+              <!-- Staged Section -->
+              <Border Padding="0,6" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+                <StackPanel>
+                  <DockPanel Margin="12,0,12,4">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="STAGED" FontWeight="SemiBold" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                      <TextBlock Text="{Binding StagedFiles.Count}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                    </StackPanel>
+                    <Button Content="Unstage All ↓" Click="OnUnstageAllClicked" DockPanel.Dock="Right" 
+                            HorizontalAlignment="Right" Classes="btn btn-xs" IsVisible="{Binding StagedFiles.Count}" />
+                  </DockPanel>
+                  <ItemsControl ItemsSource="{Binding StagedFiles}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border x:Name="FileItem" Padding="12,4" Cursor="Hand" 
+                                Background="Transparent" PointerPressed="OnStagedFileClicked">
+                          <Border.Styles>
+                            <Style Selector="Border#FileItem:pointerover">
+                              <Setter Property="Background" Value="{DynamicResource BgTertiaryBrush}" />
+                            </Style>
+                          </Border.Styles>
+                          <Border.ContextMenu>
+                            <ContextMenu>
+                              <MenuItem Header="Unstage" Click="OnUnstageFileClicked" Tag="{Binding}" />
+                            </ContextMenu>
+                          </Border.ContextMenu>
+                          <Grid ColumnDefinitions="16,*,Auto">
+                            <TextBlock Text="{Binding Status, Converter={x:Static conv:FileStatusToIconConverter.Instance}}" 
+                                       FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Path}" FontSize="11" 
+                                       FontFamily="Consolas,Menlo,monospace" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <Button Grid.Column="2" Content="✓" Click="OnUnstageFileClicked" Tag="{Binding}" 
+                                    Classes="btn-icon unstage" ToolTip.Tip="Unstage file" VerticalAlignment="Center" />
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="No staged changes" Margin="12,4" FontStyle="Italic" 
+                             Classes="muted" FontSize="11" IsVisible="{Binding !StagedFiles.Count}" />
+                </StackPanel>
+              </Border>
+
+              <!-- Unstaged Section -->
+              <Border Padding="0,6">
+                <StackPanel>
+                  <DockPanel Margin="12,0,12,4">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="UNSTAGED" FontWeight="SemiBold" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                      <TextBlock Text="{Binding UnstagedFiles.Count}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" 
+                                HorizontalAlignment="Right" IsVisible="{Binding UnstagedFiles.Count}">
+                      <Button Click="OnDiscardAllClicked" Classes="btn btn-xs discard">
+                        <TextBlock Text="{Binding DiscardAllConfirm, Converter={x:Static conv:BoolToDiscardTextConverter.Instance}}" FontSize="10" />
+                      </Button>
+                      <Button Content="Stage All ↑" Click="OnStageAllClicked" Classes="btn btn-xs" />
+                    </StackPanel>
+                  </DockPanel>
+                  <ItemsControl ItemsSource="{Binding UnstagedFiles}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border x:Name="FileItem" Padding="12,4" Cursor="Hand" 
+                                Background="Transparent" PointerPressed="OnUnstagedFileClicked">
+                          <Border.Styles>
+                            <Style Selector="Border#FileItem:pointerover">
+                              <Setter Property="Background" Value="{DynamicResource BgTertiaryBrush}" />
+                            </Style>
+                          </Border.Styles>
+                          <Border.ContextMenu>
+                            <ContextMenu>
+                              <MenuItem Header="Stage" Click="OnStageFileClicked" Tag="{Binding}" />
+                              <MenuItem Click="OnDiscardFileClicked" Tag="{Binding}">
+                                <MenuItem.Header>
+                                  <MultiBinding Converter="{x:Static conv:DiscardFileConfirmMenuTextConverter.Instance}">
+                                    <Binding Path="Path" />
+                                    <Binding Path="DataContext.DiscardFileConfirmPath" ElementName="EditorSlotRoot" />
+                                  </MultiBinding>
+                                </MenuItem.Header>
+                              </MenuItem>
+                            </ContextMenu>
+                          </Border.ContextMenu>
+                          <Grid ColumnDefinitions="16,*,Auto,Auto">
+                            <TextBlock Text="{Binding Status, Converter={x:Static conv:FileStatusToIconConverter.Instance}}" 
+                                       FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Path}" FontSize="11" 
+                                       FontFamily="Consolas,Menlo,monospace" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <Button Grid.Column="2" Click="OnDiscardFileClicked" Tag="{Binding}" 
+                                    Classes="btn-icon discard" ToolTip.Tip="Discard changes" VerticalAlignment="Center" Margin="0,0,4,0">
+                              <Button.Content>
+                                <MultiBinding Converter="{x:Static conv:DiscardFileConfirmTextConverter.Instance}">
+                                  <Binding Path="Path" />
+                                  <Binding Path="DataContext.DiscardFileConfirmPath" ElementName="EditorSlotRoot" />
+                                </MultiBinding>
+                              </Button.Content>
+                            </Button>
+                            <Button Grid.Column="3" Content="✓" Click="OnStageFileClicked" Tag="{Binding}" 
+                                    Classes="btn-icon stage" ToolTip.Tip="Stage file" VerticalAlignment="Center" />
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="No unstaged changes" Margin="12,4" FontStyle="Italic" 
+                             Classes="muted" FontSize="11" IsVisible="{Binding !UnstagedFiles.Count}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+
+        <!-- 4. DIFF PREVIEW - fills remaining space, scrollable -->
+        <Border IsVisible="{Binding SelectedFile, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+          <DockPanel>
+            <!-- Diff header -->
+            <Border DockPanel.Dock="Top" Padding="12,6" Background="{DynamicResource BgSecondaryBrush}" 
+                    BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+              <DockPanel>
+                <TextBlock Text="{Binding SelectedFile.Path}" FontSize="11" FontFamily="Consolas,Menlo,monospace" 
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                  <StackPanel Orientation="Horizontal" Spacing="6"
+                              IsVisible="{Binding IsEditingStagingFile, Converter={x:Static conv:BooleanNegationConverter.Instance}}">
+                    <TextBlock Text="{Binding DiffAdditions, StringFormat=+{0}}" FontSize="11" Foreground="{DynamicResource SuccessBrush}" />
+                    <TextBlock Text="{Binding DiffDeletions, StringFormat=-{0}}" FontSize="11" Foreground="{DynamicResource ErrorBrush}" />
+                  </StackPanel>
+                  <StackPanel IsVisible="{Binding CanEditSelectedFile}">
+                    <Button Content="Edit" Click="OnStartEditFileClicked" Classes="btn btn-xs"
+                            IsVisible="{Binding IsEditingStagingFile, Converter={x:Static conv:BooleanNegationConverter.Instance}}"
+                            IsEnabled="{Binding IsLoadingStagingEdit, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
+                  </StackPanel>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+            <StackPanel>
+              <Border Padding="12,8" IsVisible="{Binding IsEditingStagingFile}">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="Edit file" FontSize="10" FontWeight="SemiBold" />
+                  <TextBlock Text="Loading file..." FontSize="10" Classes="muted"
+                             IsVisible="{Binding IsLoadingStagingEdit}" />
+                  <TextBox Text="{Binding StagingEditContent}" AcceptsReturn="True" TextWrapping="NoWrap"
+                           FontFamily="Consolas,Menlo,monospace" FontSize="11"
+                           MinHeight="220" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                           KeyDown="OnStagingEditKeyDown"
+                           IsVisible="{Binding IsLoadingStagingEdit, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
+                  <TextBlock Text="Ctrl+S to save, Esc to cancel." FontSize="9" Classes="muted" />
+                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                    <Button Content="Save" Click="OnSaveEditFileClicked" Classes="btn btn-xs primary"
+                            IsEnabled="{Binding IsSavingStagingEdit, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
+                    <Button Content="Cancel" Click="OnCancelEditFileClicked" Classes="btn btn-xs"
+                            IsEnabled="{Binding IsSavingStagingEdit, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <StackPanel IsVisible="{Binding IsEditingStagingFile, Converter={x:Static conv:BooleanNegationConverter.Instance}}">
+                <!-- Selected lines action bar -->
+                <Border DockPanel.Dock="Top" Padding="12,6" Background="{DynamicResource BgTertiaryBrush}"
+                        BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1"
+                        IsVisible="{Binding HasSelectedStagingLines}">
+                  <DockPanel>
+                    <TextBlock Text="{Binding SelectedStagingLineCount, StringFormat={}{0} lines selected}" FontSize="10" Classes="muted" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                      <Button Content="Stage Lines" Click="OnStageSelectedLinesClicked" Classes="btn btn-xs"
+                              IsVisible="{Binding SelectedUnstagedFile, Converter={x:Static conv:ObjectNotNullConverter.Instance}}" />
+                      <Button Content="Unstage Lines" Click="OnUnstageSelectedLinesClicked" Classes="btn btn-xs"
+                              IsVisible="{Binding SelectedStagedFile, Converter={x:Static conv:ObjectNotNullConverter.Instance}}" />
+                      <Button Click="OnDiscardSelectedLinesClicked" Classes="btn btn-xs discard"
+                              IsVisible="{Binding SelectedUnstagedFile, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+                        <Button.Content>
+                          <Binding Path="DiscardLinesConfirm" Converter="{x:Static conv:BoolToConfirmTextConverter.Instance}" ConverterParameter="Discard Lines" />
+                        </Button.Content>
+                      </Button>
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+
+                <Border DockPanel.Dock="Top" Padding="12,8" IsVisible="{Binding IsLoadingStagingDiff}">
+                  <TextBlock Text="Loading diff..." FontSize="10" Classes="muted" />
+                </Border>
+
+                <Border IsVisible="{Binding IsLoadingStagingDiff, Converter={x:Static conv:BooleanNegationConverter.Instance}}">
+                  <StackPanel>
+                    <Border IsVisible="{Binding SelectedFileDiff.IsBinary}" Padding="12,10">
+                      <TextBlock Text="Binary file - diff unavailable." FontSize="10" Classes="muted" />
+                    </Border>
+                    <StackPanel IsVisible="{Binding SelectedFileDiff.IsBinary, Converter={x:Static conv:BooleanNegationConverter.Instance}}">
+                      <Border Padding="12,8" IsVisible="{Binding SelectedFileDiff.Hunks.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}">
+                        <TextBlock Text="No changes to display." FontSize="10" Classes="muted" />
+                      </Border>
+                      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding StagingDiffHunks}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <StackPanel Margin="12,8,12,12">
+                                <DockPanel>
+                                  <TextBlock Text="{Binding Header}" FontSize="9" Classes="muted" />
+                                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                    <Button Content="Stage hunk" Click="OnStageHunkClicked" Tag="{Binding Index}" Classes="btn btn-xs"
+                                            IsVisible="{Binding DataContext.SelectedUnstagedFile, ElementName=EditorSlotRoot, Converter={x:Static conv:ObjectNotNullConverter.Instance}}" />
+                                    <Button Content="Unstage hunk" Click="OnUnstageHunkClicked" Tag="{Binding Index}" Classes="btn btn-xs"
+                                            IsVisible="{Binding DataContext.SelectedStagedFile, ElementName=EditorSlotRoot, Converter={x:Static conv:ObjectNotNullConverter.Instance}}" />
+                                    <Button Click="OnDiscardHunkClicked" Tag="{Binding Index}" Classes="btn btn-xs discard"
+                                            IsVisible="{Binding DataContext.SelectedUnstagedFile, ElementName=EditorSlotRoot, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+                                      <Button.Content>
+                                        <MultiBinding Converter="{x:Static conv:DiscardHunkConfirmTextConverter.Instance}">
+                                          <Binding Path="Index" />
+                                          <Binding Path="DataContext.DiscardHunkConfirmIndex" ElementName="EditorSlotRoot" />
+                                        </MultiBinding>
+                                      </Button.Content>
+                                    </Button>
+                                  </StackPanel>
+                                </DockPanel>
+                                <ListBox ItemsSource="{Binding Lines}" SelectionMode="Multiple" SelectionChanged="OnStagingLineSelectionChanged"
+                                         Classes="staging-diff-lines" Tag="{Binding Index}">
+                                  <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                      <Border Classes="diff-line"
+                                              Background="{Binding Type, Converter={x:Static conv:StagingDiffLineBackgroundConverter.Instance}}"
+                                              BorderBrush="Transparent"
+                                              BorderThickness="0"
+                                              PointerPressed="OnStagingLinePointerPressed">
+                                        <Grid ColumnDefinitions="3,32,32,16,*" ColumnSpacing="4">
+                                          <Border Background="{Binding Type, Converter={x:Static conv:StagingDiffLineGutterBrushConverter.Instance}}" />
+                                          <TextBlock Grid.Column="1" Text="{Binding OldLineNumber}" Classes="muted" FontSize="9" />
+                                          <TextBlock Grid.Column="2" Text="{Binding NewLineNumber}" Classes="muted" FontSize="9" />
+                                          <TextBlock Grid.Column="3" Text="{Binding Type, Converter={x:Static conv:StagingDiffLinePrefixConverter.Instance}}" Classes="muted" FontSize="9" />
+                                          <controls:SyntaxHighlightedTextBlock Grid.Column="4"
+                                                                               Text="{Binding Content}"
+                                                                               FilePath="{Binding DataContext.SelectedFile.Path, ElementName=EditorSlotRoot}"
+                                                                               FontSize="10"
+                                                                               FontFamily="Consolas,Menlo,monospace" />
+                                        </Grid>
+                                      </Border>
+                                    </DataTemplate>
+                                  </ListBox.ItemTemplate>
+                                </ListBox>
+                              </StackPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </ScrollViewer>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        
+        <!-- Empty state when no file selected -->
+        <Border IsVisible="{Binding SelectedFile, Converter={x:Static conv:ObjectNullConverter.Instance}}">
+          <TextBlock Text="Select a file to view diff" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     FontSize="12" FontStyle="Italic" Foreground="{DynamicResource TextMutedBrush}" />
+        </Border>
+      </DockPanel>
+    </TabItem>
+    <TabItem Header="Branches">
+      <ScrollViewer>
+        <StackPanel Spacing="6" Margin="8">
+          <!-- Header - compact -->
+          <DockPanel>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Text="⎇" FontSize="11" />
+              <TextBlock Text="Branches" FontWeight="SemiBold" FontSize="11" />
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+              <ComboBox ItemsSource="{Binding BranchFilterOptions}" SelectedItem="{Binding BranchFilter}" Width="90" FontSize="10" />
+              <ComboBox ItemsSource="{Binding BranchSortOptions}" SelectedItem="{Binding BranchSort}" Width="90" FontSize="10" />
+              <Button Content="Fetch" Click="OnFetchBranchClicked" Classes="btn btn-sm" ToolTip.Tip="Fetch" />
+              <Button Content="Merge" Click="OnMergeBranchClicked" Classes="btn btn-sm" ToolTip.Tip="Merge" />
+              <Button Content="Checkout" Click="OnCheckoutBranchClicked" Classes="btn btn-sm" />
+            </StackPanel>
+          </DockPanel>
+
+          <Border Classes="banner" IsVisible="{Binding IsBranchErrorVisible}" Padding="4">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
+              <Border Width="3" Background="{DynamicResource ErrorBrush}" />
+              <TextBlock Grid.Column="1" Text="{Binding BranchErrorMessage}" FontSize="11" TextWrapping="Wrap" />
+            </Grid>
+          </Border>
+
+          <!-- Branch list and details side by side -->
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <ListBox ItemsSource="{Binding FilteredBranches}" SelectedItem="{Binding SelectedBranch}" MinHeight="200" MaxHeight="300" DoubleTapped="OnBranchDoubleTapped">
+              <ListBox.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Checkout" Click="OnCheckoutBranchClicked" />
+                  <MenuItem Header="Checkout Remote" Click="OnCheckoutRemoteBranchClicked" />
+                  <MenuItem Header="Fetch" Click="OnFetchBranchClicked" />
+                  <MenuItem Header="Merge" Click="OnMergeBranchClicked" />
+                </ContextMenu>
+              </ListBox.ContextMenu>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Spacing="1">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11" />
+                      <TextBlock Text="✓" Foreground="#4caf50" IsVisible="{Binding IsCurrent}" FontSize="10" />
+                      <TextBlock Text="L" Foreground="#03a9f4" IsVisible="{Binding IsLocalOnly}" FontSize="9" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding Subject}" FontSize="10" Classes="muted" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- Branch details - sidebar detail panel layout -->
+            <Border Grid.Column="1" Classes="sidebar-detail-panel panel">
+              <ScrollViewer>
+                <StackPanel>
+                  <!-- Type badge -->
+                  <Border Classes="detail-type-badge">
+                    <TextBlock Text="LOCAL BRANCH" />
+                  </Border>
+                  
+                  <!-- Title -->
+                  <TextBlock Text="{Binding SelectedBranch.Name}" Classes="detail-title" />
+                  
+                  <!-- Meta Grid - 2 columns -->
+                  <Grid Classes="detail-meta-grid" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto">
+                    <!-- Commit -->
+                    <StackPanel Classes="detail-meta-item" Grid.Row="0" Grid.Column="0">
+                      <TextBlock Text="COMMIT" Classes="meta-label" />
+                      <TextBlock Text="{Binding SelectedBranch.CommitHash, Converter={x:Static conv:ShortHashConverter.Instance}}" Classes="meta-value mono" />
+                    </StackPanel>
+                    
+                    <!-- Status -->
+                    <StackPanel Classes="detail-meta-item" Grid.Row="0" Grid.Column="1">
+                      <TextBlock Text="STATUS" Classes="meta-label" />
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Border Classes="badge success" IsVisible="{Binding SelectedBranch.IsCurrent}" Padding="2,1">
+                          <TextBlock Text="current" FontSize="9" />
+                        </Border>
+                        <Border Classes="badge info" IsVisible="{Binding SelectedBranch.IsLocalOnly}" Padding="2,1">
+                          <TextBlock Text="local" FontSize="9" />
+                        </Border>
+                        <Border Classes="badge" IsVisible="{Binding SelectedBranch.IsMerged}" Padding="2,1">
+                          <TextBlock Text="merged" FontSize="9" />
+                        </Border>
+                        <TextBlock Text="Not checked out" Classes="meta-value" 
+                                   IsVisible="{Binding SelectedBranch.IsCurrent, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
+                      </StackPanel>
+                    </StackPanel>
+                    
+                    <!-- Commits count -->
+                    <StackPanel Classes="detail-meta-item" Grid.Row="1" Grid.Column="0">
+                      <TextBlock Text="COMMITS" Classes="meta-label" />
+                      <TextBlock Text="{Binding SelectedBranch.CommitCount}" Classes="meta-value" />
+                    </StackPanel>
+                    
+                    <!-- Merged -->
+                    <StackPanel Classes="detail-meta-item" Grid.Row="1" Grid.Column="1">
+                      <TextBlock Text="MERGED" Classes="meta-label" />
+                      <TextBlock Classes="meta-value">
+                        <Run Text="{Binding SelectedBranch.IsMerged, Converter={x:Static conv:BoolToYesNoConverter.Instance}}" />
+                      </TextBlock>
+                    </StackPanel>
+                  </Grid>
+                  
+                  <!-- Latest commit info -->
+                  <Border Background="{DynamicResource BgSecondaryBrush}" CornerRadius="4" Padding="12" Margin="0,8,0,0"
+                          BorderThickness="3,0,0,0" BorderBrush="{DynamicResource AccentBrush}">
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="LATEST COMMIT" Classes="meta-label" />
+                      <TextBlock Text="{Binding SelectedBranch.Subject}" FontSize="12" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" />
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Recent Commits -->
+                  <TextBlock Text="RECENT COMMITS" Classes="meta-label" Margin="0,16,0,6" />
+                  <ListBox ItemsSource="{Binding FilteredBranchCommits}" MaxHeight="120">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Spacing="1">
+                          <TextBlock Text="{Binding Subject}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="{Binding ShortHash}" Classes="muted" FontSize="9" FontFamily="JetBrains Mono, SF Mono, Consolas, monospace" />
+                            <TextBlock Text="{Binding Author}" Classes="muted" FontSize="9" />
+                          </StackPanel>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+
+                  <!-- Actions -->
+                  <Border Classes="detail-actions-border">
+                    <StackPanel Classes="detail-actions">
+                      <Button Content="Checkout" Click="OnCheckoutBranchClicked" Classes="btn primary" HorizontalAlignment="Stretch" 
+                              IsVisible="{Binding SelectedBranch.IsCurrent, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
+                      <Button Content="Push" Click="OnPushBranchClicked" Classes="btn" HorizontalAlignment="Stretch" />
+                      
+                      <!-- Rename form -->
+                      <Button Content="Rename Branch" Click="OnStartRenameBranchClicked" Classes="btn" HorizontalAlignment="Stretch" IsVisible="{Binding !IsRenamingBranch}" />
+                      <StackPanel Spacing="6" IsVisible="{Binding IsRenamingBranch}">
+                        <TextBox Text="{Binding RenameBranchNewName}" Watermark="New branch name" FontSize="11" />
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <Button Content="Rename" Click="OnRenameBranchClicked" Classes="btn primary btn-sm" />
+                          <Button Content="Cancel" Click="OnCancelRenameBranchClicked" Classes="btn btn-sm" />
+                        </StackPanel>
+                      </StackPanel>
+                      
+                      <!-- Create PR form -->
+                      <Button Content="Create Pull Request" Click="OnStartCreatePrFromBranchClicked" Classes="btn" HorizontalAlignment="Stretch" IsVisible="{Binding !IsCreatingPrFromBranch}" />
+                      <StackPanel Spacing="6" IsVisible="{Binding IsCreatingPrFromBranch}">
+                        <TextBox Text="{Binding BranchPrTitle}" Watermark="PR Title" FontSize="11" />
+                        <CheckBox Content="Create as draft" IsChecked="{Binding BranchPrDraft}" FontSize="11" />
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <Button Content="Create" Click="OnCreatePrFromBranchClicked" Classes="btn primary btn-sm" />
+                          <Button Content="Cancel" Click="OnCancelCreatePrFromBranchClicked" Classes="btn btn-sm" />
+                        </StackPanel>
+                      </StackPanel>
+                      
+                      <!-- Delete -->
+                      <Button Content="Delete Branch" Click="OnDeleteBranchClicked" Classes="btn" Foreground="{DynamicResource ErrorBrush}" HorizontalAlignment="Stretch" Margin="0,8,0,0" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </Border>
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+    <TabItem Header="Worktrees">
+      <ScrollViewer>
+        <StackPanel Spacing="6" Margin="8">
+          <!-- Header -->
+          <DockPanel>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Text="⧉" FontSize="11" />
+              <TextBlock Text="Worktrees" FontWeight="SemiBold" FontSize="11" />
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+              <Button Content="Create" Click="OnCreateWorktreeClicked" Classes="btn btn-sm primary" />
+            </StackPanel>
+          </DockPanel>
+
+          <Border Classes="banner" IsVisible="{Binding IsWorktreeErrorVisible}" Padding="4">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
+              <Border Width="3" Background="{DynamicResource ErrorBrush}" />
+              <TextBlock Grid.Column="1" Text="{Binding WorktreeErrorMessage}" FontSize="11" TextWrapping="Wrap" />
+            </Grid>
+          </Border>
+
+          <!-- Worktree list and details side by side -->
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <ListBox ItemsSource="{Binding FilteredWorktrees}" SelectedItem="{Binding SelectedWorktree}" MinHeight="200" MaxHeight="300" DoubleTapped="OnWorktreeDoubleTapped">
+              <ListBox.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Checkout Branch" Click="OnCheckoutWorktreeClicked" />
+                  <MenuItem Header="Apply Changes" Click="OnApplyWorktreeClicked" />
+                  <MenuItem Header="Rescue" Click="OnRescueWorktreeClicked" />
+                  <MenuItem Header="Open in Finder" Click="OnOpenWorktreeInFinderClicked" />
+                  <MenuItem Header="Delete" Click="OnDeleteWorktreeClicked" />
+                </ContextMenu>
+              </ListBox.ContextMenu>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="{Binding Path, Converter={x:Static conv:PathToNameConverter.Instance}}" FontWeight="SemiBold" FontSize="11" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding Branch}" FontSize="10" Foreground="{DynamicResource AccentBrush}" />
+                      <TextBlock Text="{Binding ChangedFiles, StringFormat={}{0} changes}" FontSize="10" Classes="muted" />
+                    </StackPanel>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- Worktree details - sidebar detail panel layout -->
+            <Border Grid.Column="1" Classes="sidebar-detail-panel panel">
+              <ScrollViewer>
+                <StackPanel>
+                  <!-- Type badge -->
+                  <Border Classes="detail-type-badge">
+                    <TextBlock Text="WORKTREE" />
+                  </Border>
+                  
+                  <!-- Title - folder name -->
+                  <TextBlock Text="{Binding SelectedWorktree.Path, Converter={x:Static conv:PathToNameConverter.Instance}}" Classes="detail-title" />
+                  
+                  <!-- Meta Grid - 2 columns -->
+                  <Grid Classes="detail-meta-grid" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto">
+                    <!-- Branch -->
+                    <StackPanel Classes="detail-meta-item" Grid.Row="0" Grid.Column="0">
+                      <TextBlock Text="BRANCH" Classes="meta-label" />
+                      <TextBlock Text="{Binding SelectedWorktree.Branch}" Classes="meta-value" Foreground="{DynamicResource AccentBrush}" />
+                    </StackPanel>
+                    
+                    <!-- Changes -->
+                    <StackPanel Classes="detail-meta-item" Grid.Row="0" Grid.Column="1">
+                      <TextBlock Text="CHANGES" Classes="meta-label" />
+                      <TextBlock Text="{Binding SelectedWorktree.ChangedFiles, StringFormat={}{0} files}" Classes="meta-value" />
+                    </StackPanel>
+                    
+                    <!-- Path (full width) -->
+                    <StackPanel Classes="detail-meta-item" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2">
+                      <TextBlock Text="PATH" Classes="meta-label" />
+                      <TextBlock Text="{Binding SelectedWorktree.Path}" Classes="meta-value mono" FontSize="10" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Grid>
+
+                  <!-- Actions -->
+                  <Border Classes="detail-actions-border">
+                    <StackPanel Classes="detail-actions">
+                      <Button Content="Checkout Branch" Click="OnCheckoutWorktreeClicked" Classes="btn primary" HorizontalAlignment="Stretch" />
+                      <Button Content="Open in Finder" Click="OnOpenWorktreeInFinderClicked" Classes="btn" HorizontalAlignment="Stretch" />
+                      <Button Content="Apply Changes" Click="OnApplyWorktreeClicked" Classes="btn" HorizontalAlignment="Stretch" />
+                      <Button Content="Rescue Worktree" Click="OnRescueWorktreeClicked" Classes="btn" HorizontalAlignment="Stretch" />
+                      <Button Content="Delete Worktree" Click="OnDeleteWorktreeClicked" Classes="btn" Foreground="{DynamicResource ErrorBrush}" HorizontalAlignment="Stretch" Margin="0,8,0,0" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </Border>
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+    <TabItem Header="Commits">
+      <ScrollViewer>
+        <StackPanel Spacing="6" Margin="8">
+          <!-- Header -->
+          <DockPanel>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Text="⏰" FontSize="11" />
+              <TextBlock Text="Commits" FontWeight="SemiBold" FontSize="11" />
+            </StackPanel>
+          </DockPanel>
+
+          <Border Classes="banner" IsVisible="{Binding IsCommitErrorVisible}" Padding="4">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
+              <Border Width="3" Background="{DynamicResource ErrorBrush}" />
+              <TextBlock Grid.Column="1" Text="{Binding CommitErrorMessage}" FontSize="11" TextWrapping="Wrap" />
+            </Grid>
+          </Border>
+
+          <!-- Commit list and details side by side -->
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <ListBox ItemsSource="{Binding FilteredCommits}" SelectedItem="{Binding SelectedCommit}" MinHeight="200" MaxHeight="300">
+              <ListBox.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Checkout" Click="OnCheckoutCommitClicked" />
+                  <MenuItem Header="Reset (Soft)" Click="OnResetSoftClicked" />
+                  <MenuItem Header="Reset (Mixed)" Click="OnResetMixedClicked" />
+                  <MenuItem Header="Reset (Hard)" Click="OnResetHardClicked" />
+                </ContextMenu>
+              </ListBox.ContextMenu>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="{Binding Subject}" FontWeight="SemiBold" FontSize="11" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding ShortHash}" FontSize="10" Foreground="{DynamicResource AccentBrush}" FontFamily="JetBrains Mono, SF Mono, Consolas, monospace" />
+                      <TextBlock Text="{Binding Author}" FontSize="10" Classes="muted" />
+                    </StackPanel>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- Commit details - sidebar detail panel layout -->
+            <Border Grid.Column="1" Classes="sidebar-detail-panel panel">
+              <ScrollViewer>
+                <StackPanel>
+                  <!-- Type badge -->
+                  <Border Classes="detail-type-badge">
+                    <TextBlock Text="COMMIT" />
+                  </Border>
+                  
+                  <!-- Title (commit message) -->
+                  <TextBlock Text="{Binding SelectedCommit.Subject}" Classes="detail-title" />
+                  
+                  <!-- Meta Grid - 2 columns -->
+                  <Grid Classes="detail-meta-grid" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto">
+                    <!-- Hash -->
+                    <StackPanel Classes="detail-meta-item" Grid.Row="0" Grid.Column="0">
+                      <TextBlock Text="HASH" Classes="meta-label" />
+                      <TextBlock Text="{Binding SelectedCommit.Hash, Converter={x:Static conv:ShortHashConverter.Instance}}" Classes="meta-value mono" />
+                    </StackPanel>
+                    
+                    <!-- Date -->
+                    <StackPanel Classes="detail-meta-item" Grid.Row="0" Grid.Column="1">
+                      <TextBlock Text="DATE" Classes="meta-label" />
+                      <TextBlock Text="{Binding SelectedCommit.Date, Converter={x:Static conv:RelativeTimeConverter.Instance}}" Classes="meta-value" />
+                    </StackPanel>
+                    
+                    <!-- Author -->
+                    <StackPanel Classes="detail-meta-item" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2">
+                      <TextBlock Text="AUTHOR" Classes="meta-label" />
+                      <TextBlock Text="{Binding SelectedCommit.Author}" Classes="meta-value" />
+                    </StackPanel>
+                  </Grid>
+
+                  <!-- Actions -->
+                  <Border Classes="detail-actions-border">
+                    <StackPanel Classes="detail-actions">
+                      <Button Content="Checkout Commit" Click="OnCheckoutCommitClicked" Classes="btn primary" HorizontalAlignment="Stretch" />
+                      <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                        <TextBlock Text="Reset to:" VerticalAlignment="Center" FontSize="11" Classes="muted" />
+                        <ComboBox ItemsSource="{Binding ResetModes}" SelectedItem="{Binding ResetMode}" Width="80" FontSize="10" />
+                      </StackPanel>
+                      <Button Content="Reset to this Commit" Click="OnResetToCommitClicked" Classes="btn" Foreground="{DynamicResource ErrorBrush}" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </Border>
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+    <TabItem Header="Stashes">
+      <ScrollViewer>
+        <StackPanel Spacing="6" Margin="8">
+          <!-- Header -->
+          <DockPanel>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Text="⊡" FontSize="11" />
+              <TextBlock Text="Stashes" FontWeight="SemiBold" FontSize="11" />
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+              <Button Content="Create Stash" Click="OnCreateStashClicked" Classes="btn btn-sm primary" />
+            </StackPanel>
+          </DockPanel>
+
+          <Border Classes="banner" IsVisible="{Binding IsStashErrorVisible}" Padding="4">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
+              <Border Width="3" Background="{DynamicResource ErrorBrush}" />
+              <TextBlock Grid.Column="1" Text="{Binding StashErrorMessage}" FontSize="11" TextWrapping="Wrap" />
+            </Grid>
+          </Border>
+
+          <!-- Stash list and details side by side -->
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <ListBox ItemsSource="{Binding FilteredStashes}" SelectedItem="{Binding SelectedStash}" MinHeight="200" MaxHeight="300" DoubleTapped="OnStashDoubleTapped">
+              <ListBox.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Apply" Click="OnApplyStashClicked" />
+                  <MenuItem Header="Pop" Click="OnPopStashClicked" />
+                  <MenuItem Header="Drop" Click="OnDropStashClicked" />
+                </ContextMenu>
+              </ListBox.ContextMenu>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="{Binding Reference}" FontWeight="SemiBold" FontSize="11" />
+                    <TextBlock Text="{Binding Message}" FontSize="10" Classes="muted" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- Stash details - sidebar detail panel layout -->
+            <Border Grid.Column="1" Classes="sidebar-detail-panel panel">
+              <ScrollViewer>
+                <StackPanel>
+                  <!-- Type badge -->
+                  <Border Classes="detail-type-badge">
+                    <TextBlock Text="STASH" />
+                  </Border>
+                  
+                  <!-- Title -->
+                  <TextBlock Text="{Binding SelectedStash.Reference}" Classes="detail-title" />
+                  
+                  <!-- Message subtitle -->
+                  <TextBlock Text="{Binding SelectedStash.Message}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,-12,0,16" TextWrapping="Wrap" />
+                  
+                  <!-- Meta Grid - 2 columns -->
+                  <Grid Classes="detail-meta-grid" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
+                    <!-- Branch -->
+                    <StackPanel Classes="detail-meta-item" Grid.Row="0" Grid.Column="0">
+                      <TextBlock Text="BRANCH" Classes="meta-label" />
+                      <TextBlock Text="{Binding SelectedStash.Branch}" Classes="meta-value" Foreground="{DynamicResource AccentBrush}" />
+                    </StackPanel>
+                    
+                    <!-- Files -->
+                    <StackPanel Classes="detail-meta-item" Grid.Row="0" Grid.Column="1">
+                      <TextBlock Text="FILES" Classes="meta-label" />
+                      <TextBlock Text="{Binding StashFiles.Count}" Classes="meta-value" />
+                    </StackPanel>
+                  </Grid>
+
+                  <!-- Stash Files -->
+                  <TextBlock Text="STASH FILES" Classes="meta-label" Margin="0,8,0,6" />
+                  <ListBox ItemsSource="{Binding StashFiles}" SelectedItem="{Binding SelectedStashFile}" MaxHeight="100">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock Text="{Binding Path}" FontSize="10" FontFamily="JetBrains Mono, SF Mono, Consolas, monospace" />
+                          <TextBlock Text="{Binding Additions, StringFormat=+{0}}" Foreground="{DynamicResource SuccessBrush}" FontSize="10" />
+                          <TextBlock Text="{Binding Deletions, StringFormat=-{0}}" Foreground="{DynamicResource ErrorBrush}" FontSize="10" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+
+                  <!-- Stash to Branch (collapsed) -->
+                  <Expander Header="Create Branch from Stash" IsExpanded="False" Margin="0,12,0,0">
+                    <StackPanel Spacing="6" Margin="0,8,0,0">
+                      <TextBox Text="{Binding StashTargetBranch}" Watermark="Target branch name" FontSize="11" />
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Content="Create Branch" Click="OnStashToBranchClicked" Classes="btn btn-sm" />
+                        <Button Content="Apply to Branch" Click="OnApplyStashToBranchClicked" Classes="btn btn-sm" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Expander>
+
+                  <!-- Actions -->
+                  <Border Classes="detail-actions-border">
+                    <StackPanel Classes="detail-actions">
+                      <Button Content="Apply Stash" Click="OnApplyStashClicked" Classes="btn primary" HorizontalAlignment="Stretch" />
+                      <Button Content="Pop Stash" Click="OnPopStashClicked" Classes="btn" HorizontalAlignment="Stretch" />
+                      <Button Content="Drop Stash" Click="OnDropStashClicked" Classes="btn" Foreground="{DynamicResource ErrorBrush}" HorizontalAlignment="Stretch" Margin="0,8,0,0" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </Border>
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+    <TabItem Header="PRs">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <Grid ColumnDefinitions="240,*" ColumnSpacing="8" Margin="8">
+          <!-- PR list -->
+          <StackPanel Spacing="6">
+            <DockPanel>
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Text="⬡" FontSize="11" />
+                <TextBlock Text="Pull Requests" FontWeight="SemiBold" FontSize="11" />
+              </StackPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                <Button Content="Refresh" Click="OnRefreshPullRequestsClicked" Classes="btn btn-sm" />
+              </StackPanel>
+            </DockPanel>
+
+            <TextBox Text="{Binding PullRequestSearch}" Watermark="Search PRs..." FontSize="11" />
+
+            <ListBox ItemsSource="{Binding FilteredPullRequests}" SelectedItem="{Binding SelectedPullRequest}" MinHeight="200" DoubleTapped="OnPullRequestDoubleTapped">
+              <ListBox.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Open" Click="OnOpenPullRequestClicked" />
+                  <MenuItem Header="Checkout" Click="OnCheckoutPullRequestClicked" />
+                  <MenuItem Header="Merge" Click="OnMergePullRequestClicked" />
+                </ContextMenu>
+              </ListBox.ContextMenu>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Spacing="1">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding Number, StringFormat=#{0}}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                      <TextBlock Text="draft" FontSize="9" Foreground="#f4b400" IsVisible="{Binding IsDraft}" Padding="2,0" Background="#1Af4b400" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="11" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding HeadRef}" FontSize="10" Foreground="{DynamicResource AccentBrush}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
+
+          <!-- PR details -->
+          <Border Grid.Column="1" Classes="panel">
+            <Grid>
+              <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center"
+                          IsVisible="{Binding SelectedPullRequest, Converter={x:Static conv:ObjectNullConverter.Instance}}">
+                <TextBlock Text="Select a pull request" FontSize="12" FontStyle="Italic" Classes="muted" />
+              </StackPanel>
+
+              <DockPanel IsVisible="{Binding SelectedPullRequest, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+                <StackPanel DockPanel.Dock="Top" Spacing="6">
+                  <Border Classes="detail-type-badge">
+                    <TextBlock Text="PULL REQUEST" />
+                  </Border>
+                  <TextBlock Text="{Binding PullRequestDetail.Title}" Classes="detail-title" />
+
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{Binding PullRequestDetail.HeadRef}" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
+                    <TextBlock Text="→" FontSize="11" Classes="muted" />
+                    <TextBlock Text="{Binding PullRequestDetail.BaseRef}" FontSize="11" />
+                  </StackPanel>
+
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding PullRequestDetail.Author, StringFormat=@{0}}" FontSize="10" Classes="muted" />
+                    <TextBlock Text="{Binding PullRequestDetail.UpdatedAt, Converter={x:Static conv:RelativeTimeConverter.Instance}}" FontSize="10" Classes="muted" />
+                    <TextBlock Text="{Binding PullRequestDetail.Additions, StringFormat=+{0}}" FontSize="10" Foreground="{DynamicResource SuccessBrush}" />
+                    <TextBlock Text="{Binding PullRequestDetail.Deletions, StringFormat=-{0}}" FontSize="10" Foreground="{DynamicResource ErrorBrush}" />
+                    <TextBlock Text="{Binding PullRequestDetail.FilesChanged, StringFormat={}{0} files}" FontSize="10" Classes="muted" />
+                  </StackPanel>
+
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Border Classes="badge info" Padding="2,1">
+                      <TextBlock Text="{Binding PullRequestDetail.State}" FontSize="9" />
+                    </Border>
+                    <Border Classes="badge warning" Padding="2,1" IsVisible="{Binding PullRequestDetail.ReviewDecision, Converter={x:Static conv:StringNotEmptyConverter.Instance}}">
+                      <TextBlock Text="{Binding PullRequestDetail.ReviewDecision}" FontSize="9" />
+                    </Border>
+                    <Border Classes="badge warning" Padding="2,1" IsVisible="{Binding SelectedPullRequest.IsDraft}">
+                      <TextBlock Text="draft" FontSize="9" />
+                    </Border>
+                  </StackPanel>
+
+                  <Border Classes="banner" IsVisible="{Binding IsPullRequestErrorVisible}" Padding="4">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
+                      <Border Width="3" Background="{DynamicResource ErrorBrush}" />
+                      <TextBlock Grid.Column="1" Text="{Binding PullRequestErrorMessage}" FontSize="11" TextWrapping="Wrap" />
+                    </Grid>
+                  </Border>
+
+                  <TextBlock Text="Loading PR details..." Classes="muted" FontSize="10"
+                             IsVisible="{Binding PullRequestDetail, Converter={x:Static conv:ObjectNullConverter.Instance}}" />
+                </StackPanel>
+
+                <TabControl Margin="0,8,0,0"
+                            IsVisible="{Binding PullRequestDetail, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+                  <TabItem Header="Overview">
+                    <ScrollViewer>
+                      <StackPanel Spacing="10" Margin="8">
+                        <Border Background="{DynamicResource BgSecondaryBrush}" CornerRadius="4" Padding="10" IsVisible="{Binding PullRequestDetail.Body, Converter={x:Static conv:StringNotEmptyConverter.Instance}}">
+                          <TextBlock Text="{Binding PullRequestDetail.Body}" TextWrapping="Wrap" FontSize="11" />
+                        </Border>
+
+                        <StackPanel Spacing="6">
+                          <TextBlock Text="Review Comment" Classes="meta-label" />
+                          <TextBox Text="{Binding PrReviewComment}" Watermark="Write a comment..." AcceptsReturn="True" MinHeight="60" FontSize="11" />
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Content="Approve" Click="OnApprovePrClicked" Classes="btn btn-sm primary" />
+                            <Button Content="Request Changes" Click="OnRequestChangesPrClicked" Classes="btn btn-sm" />
+                            <Button Content="Comment" Click="OnCommentOnPrClicked" Classes="btn btn-sm" />
+                          </StackPanel>
+                        </StackPanel>
+
+                        <Border Classes="detail-actions-border">
+                          <StackPanel Classes="detail-actions">
+                            <Button Content="Checkout" Click="OnCheckoutPullRequestClicked" Classes="btn primary" HorizontalAlignment="Stretch" />
+                            <Button Content="Open in GitHub" Click="OnOpenPullRequestClicked" Classes="btn" HorizontalAlignment="Stretch" />
+                            <Button Content="Merge" Click="OnMergePullRequestClicked" Classes="btn" HorizontalAlignment="Stretch" />
+                          </StackPanel>
+                        </Border>
+                      </StackPanel>
+                    </ScrollViewer>
+                  </TabItem>
+
+                  <TabItem Header="Files">
+                    <Grid ColumnDefinitions="240,*" ColumnSpacing="8" Margin="8">
+                      <StackPanel Spacing="6">
+                        <TextBox Text="{Binding PullRequestFileSearch}" Watermark="Filter files..." FontSize="11" />
+                        <ListBox ItemsSource="{Binding FilteredPullRequestFiles}" SelectedItem="{Binding SelectedPullRequestFile}" MaxHeight="300">
+                          <ListBox.ItemTemplate>
+                            <DataTemplate>
+                              <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding Path}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Additions, StringFormat=+{0}}" FontSize="10" Foreground="{DynamicResource SuccessBrush}" />
+                                <TextBlock Text="{Binding Deletions, StringFormat=-{0}}" FontSize="10" Foreground="{DynamicResource ErrorBrush}" />
+                                <TextBlock FontSize="9" Classes="muted">
+                                  <TextBlock.Text>
+                                    <MultiBinding Converter="{x:Static conv:PullRequestFileCommentCountConverter.Instance}" StringFormat="💬 {0}">
+                                      <Binding Path="Path" />
+                                      <Binding Path="DataContext.FilteredPullRequestReviewComments" ElementName="EditorSlotRoot" />
+                                    </MultiBinding>
+                                  </TextBlock.Text>
+                                  <TextBlock.IsVisible>
+                                    <MultiBinding Converter="{x:Static conv:PullRequestFileCommentCountConverter.Instance}" ConverterParameter="has">
+                                      <Binding Path="Path" />
+                                      <Binding Path="DataContext.FilteredPullRequestReviewComments" ElementName="EditorSlotRoot" />
+                                    </MultiBinding>
+                                  </TextBlock.IsVisible>
+                                </TextBlock>
+                              </StackPanel>
+                            </DataTemplate>
+                          </ListBox.ItemTemplate>
+                        </ListBox>
+                      </StackPanel>
+
+                      <Border Grid.Column="1" Classes="panel" Padding="6">
+                        <StackPanel Spacing="6">
+                          <TextBlock Text="Select a file to preview diff" Classes="muted" FontSize="10"
+                                     IsVisible="{Binding SelectedPullRequestFile, Converter={x:Static conv:ObjectNullConverter.Instance}}" />
+
+                            <StackPanel Spacing="6"
+                                      IsVisible="{Binding SelectedPullRequestFile, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+                            <StackPanel Spacing="2">
+                              <DockPanel>
+                                <TextBlock Text="{Binding SelectedPullRequestFile.Path}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                <Button Content="View on GitHub" Click="OnOpenPullRequestFileOnGitHubClicked" Classes="btn btn-xs"
+                                        DockPanel.Dock="Right"
+                                        IsVisible="{Binding PullRequestDetail.Url, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" />
+                              </DockPanel>
+                              <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding SelectedPullRequestFile.Additions, StringFormat=+{0}}" FontSize="10" Foreground="{DynamicResource SuccessBrush}" />
+                                <TextBlock Text="{Binding SelectedPullRequestFile.Deletions, StringFormat=-{0}}" FontSize="10" Foreground="{DynamicResource ErrorBrush}" />
+                              </StackPanel>
+                            </StackPanel>
+
+                            <TextBlock Text="Loading diff..." Classes="muted" FontSize="10" IsVisible="{Binding IsLoadingPullRequestFileDiff}" />
+                            <TextBlock Text="No diff available for this file." Classes="muted" FontSize="10"
+                                       IsVisible="{Binding SelectedPullRequestFileDiff, Converter={x:Static conv:ObjectNullConverter.Instance}}" />
+
+                            <ScrollViewer IsVisible="{Binding SelectedPullRequestFileDiff, Converter={x:Static conv:ObjectNotNullConverter.Instance}}"
+                                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                              <ItemsControl ItemsSource="{Binding SelectedPullRequestFileDiff.Hunks}">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <StackPanel Margin="0,6,0,8">
+                                      <TextBlock Text="{Binding Header}" Classes="muted" FontSize="9" />
+                                      <ItemsControl ItemsSource="{Binding Lines}">
+                                        <ItemsControl.ItemTemplate>
+                                          <DataTemplate>
+                                            <Border Background="{Binding Type, Converter={x:Static conv:CommitDiffLineBackgroundConverter.Instance}}" Padding="1,0">
+                                              <Grid ColumnDefinitions="3,32,32,16,*" ColumnSpacing="4">
+                                                <Border Background="{Binding Type, Converter={x:Static conv:CommitDiffLineGutterBrushConverter.Instance}}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding OldLineNumber}" Classes="muted" FontSize="9" />
+                                                <TextBlock Grid.Column="2" Text="{Binding NewLineNumber}" Classes="muted" FontSize="9" />
+                                                <TextBlock Grid.Column="3" Text="{Binding Type, Converter={x:Static conv:CommitDiffLinePrefixConverter.Instance}}" Classes="muted" FontSize="9" />
+                                                <controls:SyntaxHighlightedTextBlock Grid.Column="4"
+                                                                                     Text="{Binding Content}"
+                                                                                     FilePath="{Binding DataContext.SelectedPullRequestFile.Path, ElementName=EditorSlotRoot}"
+                                                                                     FontSize="10"
+                                                                                     FontFamily="Consolas,Menlo,monospace" />
+                                              </Grid>
+                                            </Border>
+                                          </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                      </ItemsControl>
+                                    </StackPanel>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </ScrollViewer>
+
+                            <StackPanel Spacing="4">
+                              <TextBlock Text="File Comments" FontWeight="SemiBold" FontSize="10" />
+                              <ItemsControl ItemsSource="{Binding SelectedPullRequestFileComments}">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <Border Classes="panel" Padding="6" Margin="0,0,0,6">
+                                      <StackPanel Spacing="2">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                          <TextBlock Text="{Binding Author}" FontWeight="SemiBold" FontSize="10" />
+                                          <Border Classes="badge info" Padding="2,1"
+                                                  IsVisible="{Binding Author, Converter={x:Static conv:AiAuthorToBoolConverter.Instance}}">
+                                            <TextBlock Text="AI" FontSize="8" />
+                                          </Border>
+                                          <TextBlock Text="{Binding CreatedAt, Converter={x:Static conv:RelativeTimeConverter.Instance}}" FontSize="9" Classes="muted" />
+                                          <Button Content="Copy" Click="OnCopyPullRequestCommentClicked" Classes="btn btn-xs"
+                                                  Tag="{Binding Body}" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Body}" FontSize="10" TextWrapping="Wrap" />
+                                      </StackPanel>
+                                    </Border>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                              <TextBlock Text="No comments for this file." Classes="muted" FontSize="10"
+                                         IsVisible="{Binding SelectedPullRequestFileComments.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                            </StackPanel>
+                          </StackPanel>
+                        </StackPanel>
+                      </Border>
+                    </Grid>
+                  </TabItem>
+
+                  <TabItem Header="Commits">
+                    <ScrollViewer>
+                      <StackPanel Spacing="6" Margin="8">
+                        <TextBox Text="{Binding PullRequestCommitSearch}" Watermark="Filter commits..." FontSize="11" />
+                        <ListBox ItemsSource="{Binding FilteredPullRequestCommits}" MaxHeight="300">
+                          <ListBox.ItemTemplate>
+                            <DataTemplate>
+                              <StackPanel Spacing="1">
+                                <TextBlock Text="{Binding Message}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                  <TextBlock Text="{Binding Sha, Converter={x:Static conv:ShortHashConverter.Instance}}" FontSize="10" Classes="muted" />
+                                  <TextBlock Text="{Binding Author}" FontSize="10" Classes="muted" />
+                                  <TextBlock Text="{Binding Date, Converter={x:Static conv:RelativeTimeConverter.Instance}}" FontSize="10" Classes="muted" />
+                                </StackPanel>
+                              </StackPanel>
+                            </DataTemplate>
+                          </ListBox.ItemTemplate>
+                        </ListBox>
+                      </StackPanel>
+                    </ScrollViewer>
+                  </TabItem>
+
+                  <TabItem Header="Conversation">
+                    <ScrollViewer>
+                      <StackPanel Spacing="8" Margin="8">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBox Text="{Binding PullRequestConversationSearch}" Watermark="Filter conversation..." FontSize="11" Width="200" />
+                          <CheckBox Content="Show AI comments" IsChecked="{Binding ShowAiPullRequestComments}" FontSize="10" />
+                        </StackPanel>
+                        <ItemsControl ItemsSource="{Binding FilteredPullRequestTimeline}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Border Classes="panel" Padding="6" Margin="0,0,0,6">
+                                <StackPanel Spacing="4">
+                                  <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Border Classes="badge info" Padding="2,1">
+                                      <TextBlock Text="{Binding Kind}" FontSize="9" />
+                                    </Border>
+                                    <Border Classes="badge warning" Padding="2,1"
+                                            IsVisible="{Binding State, Converter={x:Static conv:StringNotEmptyConverter.Instance}}">
+                                      <TextBlock Text="{Binding State}" FontSize="9" />
+                                    </Border>
+                                    <Border Classes="badge info" Padding="2,1"
+                                            IsVisible="{Binding Author, Converter={x:Static conv:AiAuthorToBoolConverter.Instance}}">
+                                      <TextBlock Text="AI" FontSize="8" />
+                                    </Border>
+                                    <TextBlock Text="{Binding Author}" FontWeight="SemiBold" FontSize="10" />
+                                    <TextBlock Text="{Binding Date, Converter={x:Static conv:RelativeTimeConverter.Instance}}" FontSize="9" Classes="muted" />
+                                    <Button Content="Copy" Click="OnCopyPullRequestCommentClicked" Classes="btn btn-xs"
+                                            Tag="{Binding Body}" HorizontalAlignment="Right"
+                                            IsVisible="{Binding Body, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" />
+                                  </StackPanel>
+                                  <TextBlock Text="{Binding Body}" FontSize="10" TextWrapping="Wrap"
+                                             IsVisible="{Binding Body, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" />
+                                </StackPanel>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="File Comments" Classes="meta-label" />
+                        <ItemsControl ItemsSource="{Binding PullRequestFileThreads}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Border Classes="panel" Padding="6" Margin="0,0,0,6">
+                                <StackPanel Spacing="4">
+                                  <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="{Binding Path}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Additions, StringFormat=+{0}}" FontSize="10" Foreground="{DynamicResource SuccessBrush}" />
+                                    <TextBlock Text="{Binding Deletions, StringFormat=-{0}}" FontSize="10" Foreground="{DynamicResource ErrorBrush}" />
+                                  </StackPanel>
+                                  <ItemsControl ItemsSource="{Binding Comments}">
+                                    <ItemsControl.ItemTemplate>
+                                      <DataTemplate>
+                                        <StackPanel Spacing="2">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                          <TextBlock Text="{Binding Author}" FontSize="9" Classes="muted" />
+                                          <Border Classes="badge info" Padding="2,1"
+                                                  IsVisible="{Binding Author, Converter={x:Static conv:AiAuthorToBoolConverter.Instance}}">
+                                            <TextBlock Text="AI" FontSize="8" />
+                                          </Border>
+                                          <TextBlock Text="{Binding Line, StringFormat=Line {0}}" FontSize="9" Classes="muted"
+                                                     IsVisible="{Binding Line, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
+                                          <TextBlock Text="{Binding CreatedAt, Converter={x:Static conv:RelativeTimeConverter.Instance}}" FontSize="9" Classes="muted" />
+                                          <Button Content="Copy" Click="OnCopyPullRequestCommentClicked" Classes="btn btn-xs"
+                                                  Tag="{Binding Body}" />
+                                        </StackPanel>
+                                          <TextBlock Text="{Binding Body}" FontSize="10" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                      </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                </StackPanel>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </ScrollViewer>
+                  </TabItem>
+                </TabControl>
+              </DockPanel>
+            </Grid>
+          </Border>
+        </Grid>
+      </ScrollViewer>
+    </TabItem>
+    <TabItem Header="Analytics">
+      <ScrollViewer>
+        <StackPanel Spacing="6" Margin="8">
+          <!-- Header - compact -->
+          <DockPanel>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Text="📈" FontSize="11" />
+              <TextBlock Text="Analytics" FontWeight="SemiBold" FontSize="11" />
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+              <Button Content="Refresh" Click="OnRefreshAnalyticsClicked" Classes="btn btn-sm" />
+            </StackPanel>
+          </DockPanel>
+
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <StackPanel>
+              <TextBlock Text="Contributors" FontWeight="SemiBold" FontSize="11" />
+              <ListBox ItemsSource="{Binding Contributors}" MaxHeight="200">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Spacing="1">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11" />
+                      <TextBlock Text="{Binding Email}" FontSize="10" Classes="muted" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Text="Merged Branches" FontWeight="SemiBold" FontSize="11" />
+              <ListBox ItemsSource="{Binding MergeCommits}" MaxHeight="200">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Spacing="1">
+                      <TextBlock Text="{Binding Subject}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Author}" FontSize="10" Classes="muted" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+    <TabItem Header="ERD">
+      <ScrollViewer>
+        <StackPanel Spacing="6" Margin="8">
+          <DockPanel>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Text="⧉" FontSize="11" />
+              <TextBlock Text="ERD" FontWeight="SemiBold" FontSize="11" />
+            </StackPanel>
+            <Button DockPanel.Dock="Right" Content="Parse" Click="OnRefreshErdClicked" Classes="btn btn-sm" HorizontalAlignment="Right" />
+          </DockPanel>
+          <TextBox Text="{Binding ErdSummary}" AcceptsReturn="True" IsReadOnly="True" MaxHeight="300" FontSize="10" FontFamily="Consolas,Menlo,monospace" />
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+    <TabItem Header="Preview">
+      <ScrollViewer>
+        <StackPanel Spacing="6" Margin="8">
+          <DockPanel>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Text="🔍" FontSize="11" />
+              <TextBlock Text="Preview" FontWeight="SemiBold" FontSize="11" />
+            </StackPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+              <Button Content="Refresh" Click="OnRefreshPreviewClicked" Classes="btn btn-sm" />
+              <Button Content="Auto" Click="OnAutoPreviewClicked" Classes="btn btn-sm" />
+              <Button Content="Preview" Click="OnPreviewSelectedClicked" Classes="btn btn-sm" />
+              <Button Content="Open" Click="OnOpenPreviewUrlClicked" Classes="btn btn-sm" />
+            </StackPanel>
+          </DockPanel>
+          <ListBox ItemsSource="{Binding PreviewProviders}" SelectedItem="{Binding SelectedPreviewProvider}" MaxHeight="150">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Spacing="1">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="11" />
+                  <TextBlock Text="{Binding Reason}" FontSize="10" Classes="muted" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBox Text="{Binding PreviewStatus}" AcceptsReturn="True" IsReadOnly="True" MaxHeight="60" FontSize="10" />
+          <TextBox Text="{Binding PreviewUrl}" IsReadOnly="True" FontSize="10" />
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+    <TabItem Header="Settings">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="6" Margin="8">
+          <TextBlock Text="Appearance" FontWeight="SemiBold" FontSize="11" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="Theme" VerticalAlignment="Center" FontSize="11" />
+            <ComboBox ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding ThemePreference}" Width="150" FontSize="11" />
+          </StackPanel>
+
+          <Expander Header="Plugins" IsExpanded="False">
+            <StackPanel Spacing="4" Margin="0,4,0,0">
+              <TextBlock Text="{Binding PluginEmptyMessage}" Classes="muted" FontSize="10" />
+              <ItemsControl ItemsSource="{Binding Plugins}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Classes="panel" Padding="4" Margin="0,4,0,0">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ToggleSwitch IsChecked="{Binding IsEnabled}" Tag="{Binding}" Checked="OnPluginEnabled" Unchecked="OnPluginDisabled" />
+                        <StackPanel>
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="10" />
+                          <TextBlock Text="{Binding Description}" Classes="muted" FontSize="9" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Expander>
+
+          <Expander Header="Recent Repositories" IsExpanded="False">
+            <StackPanel Spacing="4" Margin="0,4,0,0">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <ComboBox ItemsSource="{Binding RecentRepos}" SelectedItem="{Binding SelectedRecentRepo}" Width="200" FontSize="10" />
+                <Button Content="Switch" Click="OnSwitchRecentRepoClicked" Classes="btn btn-sm" />
+                <Button Content="Remove" Click="OnRemoveRecentRepoClicked" Classes="btn btn-sm" />
+              </StackPanel>
+              <ListBox ItemsSource="{Binding RecentRepos}" SelectedItem="{Binding SelectedRecentRepo}" MaxHeight="150">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding}" FontSize="10" TextTrimming="CharacterEllipsis" Width="250" />
+                      <Button Content="Switch" Tag="{Binding}" Click="OnSwitchRecentRepoItemClicked" Classes="btn btn-sm" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Expander>
+
+          <Expander Header="Repo Manager" IsExpanded="False">
+            <StackPanel Spacing="4" Margin="0,4,0,0">
+              <TextBlock Text="Open Repos" FontWeight="SemiBold" FontSize="10" />
+              <ListBox ItemsSource="{Binding OpenRepos}" SelectedItem="{Binding SelectedOpenRepo}" MaxHeight="120">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding Name}" FontSize="10" Width="100" />
+                      <Border Classes="badge success" IsVisible="{Binding IsActive}">
+                        <TextBlock Text="active" FontSize="8" />
+                      </Border>
+                      <Button Content="Switch" Tag="{Binding}" Click="OnSwitchOpenRepoClicked" Classes="btn btn-sm" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Text="Sibling Repos" FontWeight="SemiBold" FontSize="10" />
+              <ListBox ItemsSource="{Binding SiblingRepos}" SelectedItem="{Binding SelectedSiblingRepo}" MaxHeight="120">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding Name}" FontSize="10" Width="100" />
+                      <Button Content="Switch" Tag="{Binding}" Click="OnSwitchSiblingRepoClicked" Classes="btn btn-sm" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Expander>
+
+          <Expander Header="Canvas Manager" IsExpanded="False">
+            <StackPanel Spacing="4" Margin="0,4,0,0">
+              <Button Content="Add Canvas" Click="OnAddCanvasClicked" Classes="btn btn-sm" />
+              <ItemsControl ItemsSource="{Binding Canvases}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="core:CanvasConfig">
+                    <Border Classes="panel" Padding="4" Margin="0,4,0,0">
+                      <StackPanel Spacing="4">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <TextBlock Text="{Binding Icon}" Width="20" FontSize="11" />
+                          <TextBox Text="{Binding Name}" Tag="{Binding Id}" Width="120" FontSize="10" LostFocus="OnCanvasNameEdited" />
+                          <Button Content="↑" Tag="{Binding Id}" Click="OnMoveCanvasUpClicked" Classes="btn btn-sm" />
+                          <Button Content="↓" Tag="{Binding Id}" Click="OnMoveCanvasDownClicked" Classes="btn btn-sm" />
+                          <Button Content="×" Tag="{Binding Id}" Click="OnRemoveCanvasClicked" Classes="btn btn-sm"
+                                  IsVisible="{Binding IsPreset, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Expander>
+        </StackPanel>
+      </ScrollViewer>
+    </TabItem>
+  </TabControl>
+</UserControl>

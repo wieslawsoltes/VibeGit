@@ -1,0 +1,261 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Ledger.App.ViewModels"
+             xmlns:conv="using:Ledger.App.Converters"
+             xmlns:controls="using:Ledger.App.Controls"
+             x:Class="Ledger.App.Views.Controls.VizSlot"
+             x:Name="VizSlotRoot"
+             x:DataType="vm:MainWindowViewModel">
+    <Border Classes="panel" Padding="6">
+        <DockPanel LastChildFill="True">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="◉" FontSize="11" />
+                    <TextBlock Text="{Binding SelectedVizChart}" Classes="column-title" FontSize="11" />
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                    <ComboBox ItemsSource="{Binding VizChartOptions}" SelectedItem="{Binding SelectedVizChart}" Width="100" FontSize="10" />
+                    <StackPanel Orientation="Horizontal" Spacing="6"
+                                IsVisible="{Binding SelectedVizChart, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Git Graph}">
+                        <CheckBox Content="Graph" IsChecked="{Binding GraphShowGraph}" FontSize="10" />
+                        <Slider Width="60" Minimum="40" Maximum="200" Value="{Binding GraphGraphWidth}" ToolTip.Tip="Graph Width" />
+                        <Slider Width="60" Minimum="80" Maximum="260" Value="{Binding GraphRefsWidth}" ToolTip.Tip="Refs Width" />
+                        <Slider Width="60" Minimum="180" Maximum="600" Value="{Binding GraphMessageWidth}" ToolTip.Tip="Message Width" />
+                        <Slider Width="60" Minimum="140" Maximum="320" Value="{Binding GraphMetaWidth}" ToolTip.Tip="Meta Width" />
+                    </StackPanel>
+                </StackPanel>
+            </DockPanel>
+
+            <Grid IsVisible="{Binding SelectedVizChart, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Git Graph}">
+                <Grid ColumnDefinitions="*,280" ColumnSpacing="8">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
+                            <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,4">
+                                <TextBlock Text="Graph" Classes="muted" FontSize="10" />
+                                <TextBlock Grid.Column="1" Text="Refs" Classes="muted" Width="{Binding GraphRefsWidth}" FontSize="10" />
+                                <TextBlock Grid.Column="2" Text="Message" Classes="muted" Width="{Binding GraphMessageWidth}" FontSize="10" />
+                                <TextBlock Grid.Column="3" Text="Meta" Classes="muted" Width="{Binding GraphMetaWidth}" FontSize="10" />
+                            </Grid>
+
+                            <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto">
+                                <controls:GitGraphControl
+                                    Commits="{Binding FilteredCommits}"
+                                    SelectedCommit="{Binding SelectedCommit}"
+                                    RowHeight="28"
+                                    ShowGraph="{Binding GraphShowGraph}"
+                                    Width="{Binding GraphGraphWidth}"
+                                    Height="{Binding FilteredCommits.Count, Converter={x:Static conv:CountToHeightConverter.Instance}, ConverterParameter=28}"
+                                    CommitSelected="OnGraphCommitSelected"
+                                    CommitDoubleClicked="OnGraphCommitDoubleClicked" />
+                                <Thumb Grid.Column="0" Width="6" HorizontalAlignment="Right" Cursor="SizeWestEast" Tag="graph" DragDelta="OnGraphResizeDragDelta" DoubleTapped="OnGraphResizeDoubleTapped" />
+                            </Grid>
+
+                            <ListBox
+                                Grid.Row="1"
+                                Grid.Column="1"
+                                ItemsSource="{Binding FilteredCommits}"
+                                SelectedItem="{Binding SelectedCommit}"
+                                ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                Height="{Binding FilteredCommits.Count, Converter={x:Static conv:CountToHeightConverter.Instance}, ConverterParameter=28}">
+                                <ListBox.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Checkout Commit" Click="OnCheckoutCommitClicked" />
+                                        <MenuItem Header="Reset (Soft)" Click="OnResetCommitSoftClicked" />
+                                        <MenuItem Header="Reset (Mixed)" Click="OnResetCommitMixedClicked" />
+                                        <MenuItem Header="Reset (Hard)" Click="OnResetCommitHardClicked" />
+                                        <MenuItem Header="Open Repo in Terminal" Click="OnOpenRepoInTerminalClicked" />
+                                        <MenuItem Header="Copy Commit Hash" Click="OnCopyCommitHashClicked" />
+                                        <MenuItem Header="Reset Graph Width" Click="OnResetGraphWidthClicked" />
+                                        <MenuItem Header="Reset Column Widths" Click="OnResetGraphColumnsClicked" />
+                                    </ContextMenu>
+                                </ListBox.ContextMenu>
+                                <ListBox.Styles>
+                                    <Style Selector="ListBoxItem">
+                                        <Setter Property="Height" Value="28" />
+                                        <Setter Property="Padding" Value="4,2" />
+                                    </Style>
+                                </ListBox.Styles>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="Auto,Auto,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                                            <ItemsControl ItemsSource="{Binding Refs}" Width="{Binding DataContext.GraphRefsWidth, ElementName=VizSlotRoot}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Classes="badge" Margin="0,0,2,2" Padding="3,0" BorderBrush="{Binding Converter={x:Static conv:GitRefBadgeBrushConverter.Instance}}">
+                                                            <TextBlock Text="{Binding Converter={x:Static conv:GitRefDisplayConverter.Instance}}" FontSize="9" Foreground="{Binding Converter={x:Static conv:GitRefBadgeBrushConverter.Instance}}" />
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <StackPanel Grid.Column="1" Spacing="1" Width="{Binding DataContext.GraphMessageWidth, ElementName=VizSlotRoot}">
+                                                <TextBlock Text="{Binding Subject}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Width="{Binding DataContext.GraphMetaWidth, ElementName=VizSlotRoot}">
+                                                <TextBlock Text="{Binding ShortHash}" Classes="muted" FontSize="10" />
+                                                <TextBlock Text="{Binding Author}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" MaxWidth="80" />
+                                                <TextBlock Text="{Binding Date, Converter={x:Static conv:RelativeTimeConverter.Instance}}" Classes="muted" FontSize="10" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <Thumb Grid.Row="0" Grid.Column="1" Width="6" HorizontalAlignment="Left" Cursor="SizeWestEast" Tag="refs" DragDelta="OnGraphResizeDragDelta" DoubleTapped="OnGraphResizeDoubleTapped" />
+                            <Thumb Grid.Row="0" Grid.Column="1" Width="6" HorizontalAlignment="Center" Cursor="SizeWestEast" Tag="message" DragDelta="OnGraphResizeDragDelta" DoubleTapped="OnGraphResizeDoubleTapped" />
+                            <Thumb Grid.Row="0" Grid.Column="1" Width="6" HorizontalAlignment="Right" Cursor="SizeWestEast" Tag="meta" DragDelta="OnGraphResizeDragDelta" DoubleTapped="OnGraphResizeDoubleTapped" />
+                        </Grid>
+                    </ScrollViewer>
+
+                    <Border Grid.Column="1" Classes="panel" Padding="6">
+                        <DockPanel LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Top" Spacing="4">
+                                <TextBlock Text="Commit Diff" FontWeight="SemiBold" FontSize="11" />
+                                <TextBlock Text="{Binding SelectedCommit.Subject}" TextTrimming="CharacterEllipsis" FontSize="11" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="{Binding SelectedCommit.ShortHash}" Classes="muted" FontSize="10" />
+                                    <TextBlock Text="{Binding SelectedCommit.Author}" Classes="muted" FontSize="10" />
+                                    <TextBlock Text="{Binding SelectedCommit.Date, Converter={x:Static conv:RelativeTimeConverter.Instance}}" Classes="muted" FontSize="10" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding SelectedCommit.Refs}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Classes="badge" Margin="0,0,2,2" Padding="3,0" Cursor="Hand"
+                                                    BorderBrush="{Binding Converter={x:Static conv:GitRefBadgeBrushConverter.Instance}}"
+                                                    Tag="{Binding}" PointerPressed="OnCommitRefPressed">
+                                                <TextBlock Text="{Binding Converter={x:Static conv:GitRefDisplayConverter.Instance}}" FontSize="9"
+                                                           Foreground="{Binding Converter={x:Static conv:GitRefBadgeBrushConverter.Instance}}" />
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <Border Classes="badge info" Padding="2,0" IsVisible="{Binding SelectedCommit.IsMerge}">
+                                        <TextBlock Text="merge" FontSize="9" />
+                                    </Border>
+                                    <Border Classes="badge info" Padding="2,0" IsVisible="{Binding SelectedCommit.FilesChanged, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}">
+                                        <TextBlock Text="{Binding SelectedCommit.FilesChanged, StringFormat={}{0} files}" FontSize="9" />
+                                    </Border>
+                                    <Border Classes="badge success" Padding="2,0" IsVisible="{Binding SelectedCommit.Additions, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}">
+                                        <TextBlock Text="{Binding SelectedCommit.Additions, StringFormat=+{0}}" FontSize="9" />
+                                    </Border>
+                                    <Border Classes="badge error" Padding="2,0" IsVisible="{Binding SelectedCommit.Deletions, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}">
+                                        <TextBlock Text="{Binding SelectedCommit.Deletions, StringFormat=-{0}}" FontSize="9" />
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Text="Loading..." IsVisible="{Binding IsLoadingCommitDiff}" Classes="muted" FontSize="10" />
+                            </StackPanel>
+                            <ScrollViewer IsVisible="{Binding SelectedCommitDiff, Converter={x:Static conv:ObjectNotNullConverter.Instance}}" Margin="0,4,0,0">
+                                <ItemsControl ItemsSource="{Binding SelectedCommitDiff.Files}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Expander Tag="{Binding Path}" Expanded="OnCommitDiffFileExpanded" Collapsed="OnCommitDiffFileCollapsed" Margin="0,0,0,2">
+                                                <Expander.IsExpanded>
+                                                    <MultiBinding Converter="{x:Static conv:CommitDiffFileExpandedConverter.Instance}">
+                                                        <Binding Path="Path" />
+                                                        <Binding Path="DataContext.ExpandedCommitDiffFiles" ElementName="VizSlotRoot" />
+                                                    </MultiBinding>
+                                                </Expander.IsExpanded>
+                                                <Expander.Header>
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <TextBlock Text="{Binding Status}" Classes="muted" FontSize="10" />
+                                                        <TextBlock Text="{Binding Path}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Additions, StringFormat=+{0}}" FontSize="10" Foreground="{DynamicResource SuccessBrush}" />
+                                                        <TextBlock Text="{Binding Deletions, StringFormat=-{0}}" FontSize="10" Foreground="{DynamicResource ErrorBrush}" />
+                                                    </StackPanel>
+                                                </Expander.Header>
+                                                <ItemsControl ItemsSource="{Binding Hunks}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <StackPanel Margin="0,4,0,4">
+                                                                <TextBlock Text="{Binding Header}" Classes="muted" FontSize="9" />
+                                                                <ItemsControl ItemsSource="{Binding Lines}">
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <Border Background="{Binding Type, Converter={x:Static conv:CommitDiffLineBackgroundConverter.Instance}}" Padding="1,0">
+                                                                                <Grid ColumnDefinitions="3,32,32,*" ColumnSpacing="4">
+                                                                                    <Border Background="{Binding Type, Converter={x:Static conv:CommitDiffLineGutterBrushConverter.Instance}}" />
+                                                                                    <TextBlock Grid.Column="1" Text="{Binding OldLineNumber}" Classes="muted" FontSize="9" />
+                                                                                    <TextBlock Grid.Column="2" Text="{Binding NewLineNumber}" Classes="muted" FontSize="9" />
+                                                                                    <TextBlock Grid.Column="3" Text="{Binding Content}" FontSize="10" FontFamily="Consolas,Menlo,monospace" />
+                                                                                </Grid>
+                                                                            </Border>
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                            </StackPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </Expander>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <Border IsVisible="{Binding SelectedVizChart, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Contributors}" Padding="6">
+                <DockPanel LastChildFill="True">
+                    <Button DockPanel.Dock="Top" Content="Refresh" Click="OnRefreshAnalyticsClicked" Classes="btn btn-sm" HorizontalAlignment="Left" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,6,0,0">
+                        <DockPanel Grid.Column="0">
+                            <TextBlock DockPanel.Dock="Top" Text="Contributors" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,4" />
+                            <ListBox ItemsSource="{Binding Contributors}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Name}" FontSize="11" />
+                                            <TextBlock Text="{Binding Email}" FontSize="10" Classes="muted" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                        <DockPanel Grid.Column="1">
+                            <TextBlock DockPanel.Dock="Top" Text="Merged Branches" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,4" />
+                            <ListBox ItemsSource="{Binding MergeCommits}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="{Binding Subject}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Author}" FontSize="10" Classes="muted" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <Border IsVisible="{Binding SelectedVizChart, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Tech Tree}" Padding="6">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Tech Tree" FontWeight="SemiBold" FontSize="11" />
+                    <TextBlock Text="Tech Tree visualization is not available yet." Classes="muted" FontSize="11" />
+                </StackPanel>
+            </Border>
+
+            <Border IsVisible="{Binding SelectedVizChart, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=ERD}" Padding="6">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="0,0,0,4">
+                        <Button Content="Parse ERD" Click="OnRefreshErdClicked" Classes="btn btn-sm" />
+                    </StackPanel>
+                    <TextBox Text="{Binding ErdSummary}" AcceptsReturn="True" IsReadOnly="True" FontSize="10" FontFamily="Consolas,Menlo,monospace" />
+                </DockPanel>
+            </Border>
+        </DockPanel>
+    </Border>
+</UserControl>

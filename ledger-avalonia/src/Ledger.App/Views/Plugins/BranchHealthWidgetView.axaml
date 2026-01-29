@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:CompileBindings="False"
+             x:Class="Ledger.App.Views.Plugins.BranchHealthWidgetView">
+  <Border x:Name="RootBorder" Classes="branch-health-widget" Padding="4,2" CornerRadius="4">
+    <StackPanel Orientation="Horizontal" Spacing="4">
+      <TextBlock x:Name="StatusIcon" Text="●" FontSize="8" />
+      <TextBlock x:Name="StatusLabel" FontSize="9" />
+    </StackPanel>
+  </Border>
+</UserControl>

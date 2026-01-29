@@ -150,6 +150,82 @@ public partial class EditorSlot : UserControl
         }
     }
 
+    private void OnAiProviderHeaderClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control control && control.Tag is AiProviderEntry entry)
+        {
+            entry.IsExpanded = !entry.IsExpanded;
+        }
+    }
+
+    private async void OnAiProviderSaveClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel &&
+            sender is Control control &&
+            control.Tag is AiProviderEntry entry)
+        {
+            await viewModel.SaveAiProviderAsync(entry);
+        }
+    }
+
+    private async void OnAiProviderRemoveClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel &&
+            sender is Control control &&
+            control.Tag is AiProviderEntry entry)
+        {
+            await viewModel.RemoveAiProviderAsync(entry);
+        }
+    }
+
+    private async void OnAiProviderDisableClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel &&
+            sender is Control control &&
+            control.Tag is AiProviderEntry entry)
+        {
+            await viewModel.DisableAiProviderAsync(entry);
+        }
+    }
+
+    private async void OnAiProviderDefaultClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel &&
+            sender is Control control &&
+            control.Tag is AiProviderEntry entry)
+        {
+            await viewModel.SetDefaultAiProviderAsync(entry);
+        }
+    }
+
+    private async void OnAiProviderTestClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel &&
+            sender is Control control &&
+            control.Tag is AiProviderEntry entry)
+        {
+            await viewModel.TestAiProviderAsync(entry);
+        }
+    }
+
+    private async void OnAiProviderLinkClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel &&
+            sender is Control control &&
+            control.Tag is AiProviderEntry entry)
+        {
+            await viewModel.OpenExternalUrlAsync(entry.Link);
+        }
+    }
+
+    private async void OnAiClearHistoryClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.ClearAiUsageHistoryAsync();
+        }
+    }
+
     private async void OnCopyPullRequestCommentClicked(object? sender, RoutedEventArgs e)
     {
         if (sender is Control control && control.Tag is string body)
@@ -479,6 +555,38 @@ public partial class EditorSlot : UserControl
         }
     }
 
+    private async void OnRefreshMailmapClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.RefreshMailmapAsync();
+        }
+    }
+
+    private async void OnAddMailmapEntryClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.AddMailmapEntryAsync();
+        }
+    }
+
+    private async void OnRemoveMailmapEntryClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.Tag is MailmapEntry entry && DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.RemoveMailmapEntryAsync(entry);
+        }
+    }
+
+    private async void OnApplyMailmapSuggestionClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.Tag is MailmapSuggestion suggestion && DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.ApplyMailmapSuggestionAsync(suggestion);
+        }
+    }
+
     private async void OnRefreshErdClicked(object? sender, RoutedEventArgs e)
     {
         if (DataContext is MainWindowViewModel viewModel)
@@ -555,7 +663,7 @@ public partial class EditorSlot : UserControl
     {
         if (sender is ToggleSwitch toggle && toggle.Tag is PluginSettingsEntry plugin && DataContext is MainWindowViewModel viewModel)
         {
-            await viewModel.EnablePluginAsync(plugin);
+            await viewModel.RequestEnablePluginAsync(plugin);
         }
     }
 
@@ -818,6 +926,30 @@ public partial class EditorSlot : UserControl
         if (DataContext is MainWindowViewModel viewModel)
         {
             viewModel.CancelCreatingPrFromBranch();
+        }
+    }
+
+    private void OnBranchDiffPreviewClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.BranchDiffMode = "PR Preview";
+        }
+    }
+
+    private void OnBranchDiffDiffClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.BranchDiffMode = "Two-dot (A..B)";
+        }
+    }
+
+    private void OnBranchDiffChangesClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.BranchDiffMode = "Three-dot (A...B)";
         }
     }
 

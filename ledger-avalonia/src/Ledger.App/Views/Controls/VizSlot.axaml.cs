@@ -4,7 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Ledger.App.ViewModels;
 using Ledger.Core;
-using Ledger.Services;
+using Ledger.Git;
 using System;
 
 namespace Ledger.App.Views.Controls;

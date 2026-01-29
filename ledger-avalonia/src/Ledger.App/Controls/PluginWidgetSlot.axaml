@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:Ledger.App.Converters"
+             xmlns:controls="using:Ledger.App.Controls"
+             x:Class="Ledger.App.Controls.PluginWidgetSlot"
+             x:Name="Root"
+             x:CompileBindings="False">
+  <Border Classes="plugin-widget-slot">
+    <ItemsControl ItemsSource="{Binding Widgets, ElementName=Root}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <StackPanel Orientation="Horizontal" Spacing="4" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Border Classes="plugin-widget">
+            <controls:PluginWidgetHost Plugin="{Binding}"
+                                       ViewModel="{Binding ViewModel, ElementName=Root}"
+                                       Context="{Binding Context, ElementName=Root}" />
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </Border>
+</UserControl>

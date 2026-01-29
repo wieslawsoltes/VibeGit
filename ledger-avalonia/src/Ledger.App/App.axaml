@@ -11,6 +11,6 @@
   
     <Application.Styles>
         <FluentTheme />
-        <StyleInclude Source="avares://Ledger.App/Styles/Theme.axaml" />
+        <StyleInclude Source="avares://Ledger.Themes/Styles/Theme.axaml" />
     </Application.Styles>
 </Application>

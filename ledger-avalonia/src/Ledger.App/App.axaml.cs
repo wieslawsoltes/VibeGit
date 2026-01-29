@@ -4,11 +4,18 @@ using Avalonia.Data.Core;
 using Avalonia.Data.Core.Plugins;
 using System.Linq;
 using Avalonia.Markup.Xaml;
+using Ledger.App.Plugins;
+using Ledger.App.Services;
 using Ledger.App.ViewModels;
 using Ledger.App.Views;
+using Ledger.AI;
 using Ledger.Core;
+using Ledger.Git;
+using Ledger.GitHub;
+using Ledger.Insights;
 using Ledger.Infrastructure;
-using Ledger.Services;
+using Ledger.Plugins;
+using Ledger.Preview;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -28,6 +35,11 @@ public partial class App : Application
         var services = new ServiceCollection();
         ConfigureServices(services);
         _serviceProvider = services.BuildServiceProvider();
+        var pluginHost = _serviceProvider.GetRequiredService<PluginHost>();
+        foreach (var plugin in BuiltinPlugins.Create())
+        {
+            pluginHost.Register(plugin);
+        }
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -55,11 +67,15 @@ public partial class App : Application
         services.AddSingleton<GitWriteService>();
         services.AddSingleton<GhService>();
         services.AddSingleton<AnalyticsService>();
+        services.AddSingleton<MailmapService>();
         services.AddSingleton<ErdParserService>();
         services.AddSingleton<PreviewService>();
+        services.AddSingleton<AiService>();
         services.AddSingleton<EventBus>();
         services.AddSingleton<PluginHost>();
+        services.AddSingleton<PluginRegistryService>();
         services.AddSingleton<SecurityService>();
+        services.AddSingleton<ThemeService>();
 
         services.AddSingleton<MainWindowViewModel>();
     }

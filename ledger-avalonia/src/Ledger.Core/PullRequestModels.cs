@@ -12,6 +12,7 @@ public sealed record PullRequestInfo(
     int Additions,
     int Deletions,
     int Comments,
+    DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
 
 public sealed record PullRequestDetail(

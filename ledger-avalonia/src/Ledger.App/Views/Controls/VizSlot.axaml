@@ -2,7 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Ledger.App.ViewModels"
              xmlns:conv="using:Ledger.App.Converters"
-             xmlns:controls="using:Ledger.App.Controls"
+             xmlns:ui="using:Ledger.UI.Controls"
              x:Class="Ledger.App.Views.Controls.VizSlot"
              x:Name="VizSlotRoot"
              x:DataType="vm:MainWindowViewModel">
@@ -27,7 +27,11 @@
             </DockPanel>
 
             <Grid IsVisible="{Binding SelectedVizChart, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Git Graph}">
-                <Grid ColumnDefinitions="*,280" ColumnSpacing="8">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" MinWidth="420" />
+                        <ColumnDefinition Width="3*" MinWidth="360" />
+                    </Grid.ColumnDefinitions>
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                         <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto">
                             <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,4">
@@ -38,7 +42,7 @@
                             </Grid>
 
                             <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto">
-                                <controls:GitGraphControl
+                                <ui:GitGraphControl
                                     Commits="{Binding FilteredCommits}"
                                     SelectedCommit="{Binding SelectedCommit}"
                                     RowHeight="28"
@@ -115,7 +119,14 @@
                     <Border Grid.Column="1" Classes="panel" Padding="6">
                         <DockPanel LastChildFill="True">
                             <StackPanel DockPanel.Dock="Top" Spacing="4">
-                                <TextBlock Text="Commit Diff" FontWeight="SemiBold" FontSize="11" />
+                                <DockPanel>
+                                    <TextBlock Text="Commit Diff" FontWeight="SemiBold" FontSize="11" />
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4"
+                                                IsVisible="{Binding SelectedCommitDiff, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+                                        <Button Content="Expand" Click="OnExpandAllCommitDiffFilesClicked" Classes="btn btn-xs" />
+                                        <Button Content="Collapse" Click="OnCollapseAllCommitDiffFilesClicked" Classes="btn btn-xs" />
+                                    </StackPanel>
+                                </DockPanel>
                                 <TextBlock Text="{Binding SelectedCommit.Subject}" TextTrimming="CharacterEllipsis" FontSize="11" />
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="{Binding SelectedCommit.ShortHash}" Classes="muted" FontSize="10" />
@@ -155,7 +166,10 @@
                                 </StackPanel>
                                 <TextBlock Text="Loading..." IsVisible="{Binding IsLoadingCommitDiff}" Classes="muted" FontSize="10" />
                             </StackPanel>
-                            <ScrollViewer IsVisible="{Binding SelectedCommitDiff, Converter={x:Static conv:ObjectNotNullConverter.Instance}}" Margin="0,4,0,0">
+                            <ScrollViewer IsVisible="{Binding SelectedCommitDiff, Converter={x:Static conv:ObjectNotNullConverter.Instance}}"
+                                          Margin="0,4,0,0"
+                                          HorizontalScrollBarVisibility="Auto"
+                                          VerticalScrollBarVisibility="Auto">
                                 <ItemsControl ItemsSource="{Binding SelectedCommitDiff.Files}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -178,16 +192,23 @@
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
                                                             <StackPanel Margin="0,4,0,4">
-                                                                <TextBlock Text="{Binding Header}" Classes="muted" FontSize="9" />
+                                                                <TextBlock Text="{Binding Header}" Classes="muted diff-hunk-header" FontSize="9" />
                                                                 <ItemsControl ItemsSource="{Binding Lines}">
                                                                     <ItemsControl.ItemTemplate>
                                                                         <DataTemplate>
-                                                                            <Border Background="{Binding Type, Converter={x:Static conv:CommitDiffLineBackgroundConverter.Instance}}" Padding="1,0">
-                                                                                <Grid ColumnDefinitions="3,32,32,*" ColumnSpacing="4">
+                                                                            <Border Background="{Binding Type, Converter={x:Static conv:CommitDiffLineBackgroundConverter.Instance}}" Padding="1,0" Classes="diff-line">
+                                                                                <Grid ColumnDefinitions="3,40,40,16,*" ColumnSpacing="6">
                                                                                     <Border Background="{Binding Type, Converter={x:Static conv:CommitDiffLineGutterBrushConverter.Instance}}" />
-                                                                                    <TextBlock Grid.Column="1" Text="{Binding OldLineNumber}" Classes="muted" FontSize="9" />
-                                                                                    <TextBlock Grid.Column="2" Text="{Binding NewLineNumber}" Classes="muted" FontSize="9" />
-                                                                                    <TextBlock Grid.Column="3" Text="{Binding Content}" FontSize="10" FontFamily="Consolas,Menlo,monospace" />
+                                                                                    <TextBlock Grid.Column="1" Text="{Binding OldLineNumber}" Classes="muted diff-line-number" FontSize="9" />
+                                                                                    <TextBlock Grid.Column="2" Text="{Binding NewLineNumber}" Classes="muted diff-line-number" FontSize="9" />
+                                                                                    <TextBlock Grid.Column="3" Text="{Binding Type, Converter={x:Static conv:CommitDiffLinePrefixConverter.Instance}}" Classes="muted diff-line-prefix" FontSize="9" />
+                                                                                    <ui:SyntaxHighlightedTextBlock Grid.Column="4"
+                                                                                                                         Text="{Binding Content}"
+                                                                                                                         FilePath="{Binding Tag, RelativeSource={RelativeSource AncestorType=Expander}}"
+                                                                                                                         FontSize="10"
+                                                                                                                         FontFamily="Consolas,Menlo,monospace"
+                                                                                                                         Classes="diff-line-content"
+                                                                                                                         TextWrapping="NoWrap" />
                                                                                 </Grid>
                                                                             </Border>
                                                                         </DataTemplate>
@@ -207,36 +228,41 @@
                 </Grid>
             </Grid>
 
+            <Border IsVisible="{Binding SelectedVizChart, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Timeline}" Padding="6">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="Timeline" FontWeight="SemiBold" FontSize="11" />
+                        <Button Content="Refresh" Click="OnRefreshAnalyticsClicked" Classes="btn btn-sm" />
+                    </StackPanel>
+                    <ui:ContributorChartControl Items="{Binding Contributors}" TopN="10" BucketSize="Week"
+                                                      InvertedTheme="True" Height="360" />
+                </DockPanel>
+            </Border>
+
             <Border IsVisible="{Binding SelectedVizChart, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Contributors}" Padding="6">
                 <DockPanel LastChildFill="True">
-                    <Button DockPanel.Dock="Top" Content="Refresh" Click="OnRefreshAnalyticsClicked" Classes="btn btn-sm" HorizontalAlignment="Left" />
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,6,0,0">
-                        <DockPanel Grid.Column="0">
-                            <TextBlock DockPanel.Dock="Top" Text="Contributors" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,4" />
-                            <ListBox ItemsSource="{Binding Contributors}">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6">
+                        <Button Content="Refresh" Click="OnRefreshAnalyticsClicked" Classes="btn btn-sm" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="2*,*" ColumnSpacing="8" Margin="0,6,0,0">
+                        <ui:ContributorChartControl Items="{Binding Contributors}" TopN="10" BucketSize="Week"
+                                                          InvertedTheme="False" Height="320" />
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Text="Top Contributors" FontWeight="SemiBold" FontSize="11" />
+                            <ListBox ItemsSource="{Binding ContributorSummaries}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Name}" FontSize="11" />
-                                            <TextBlock Text="{Binding Email}" FontSize="10" Classes="muted" />
+                                            <TextBlock Text="{Binding Name}" FontSize="10" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding CommitCount, StringFormat={}{0} commits}" FontSize="9" Classes="muted" />
+                                                <TextBlock Text="{Binding Email}" FontSize="9" Classes="muted" />
+                                            </StackPanel>
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
-                        </DockPanel>
-                        <DockPanel Grid.Column="1">
-                            <TextBlock DockPanel.Dock="Top" Text="Merged Branches" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,4" />
-                            <ListBox ItemsSource="{Binding MergeCommits}">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Subject}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Author}" FontSize="10" Classes="muted" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </DockPanel>
+                        </StackPanel>
                     </Grid>
                 </DockPanel>
             </Border>
@@ -244,7 +270,7 @@
             <Border IsVisible="{Binding SelectedVizChart, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Tech Tree}" Padding="6">
                 <StackPanel Spacing="4">
                     <TextBlock Text="Tech Tree" FontWeight="SemiBold" FontSize="11" />
-                    <TextBlock Text="Tech Tree visualization is not available yet." Classes="muted" FontSize="11" />
+                    <ui:TechTreeControl Commits="{Binding MergeCommits}" Height="420" />
                 </StackPanel>
             </Border>
 
@@ -253,7 +279,7 @@
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="4" Margin="0,0,0,4">
                         <Button Content="Parse ERD" Click="OnRefreshErdClicked" Classes="btn btn-sm" />
                     </StackPanel>
-                    <TextBox Text="{Binding ErdSummary}" AcceptsReturn="True" IsReadOnly="True" FontSize="10" FontFamily="Consolas,Menlo,monospace" />
+                    <ui:ErdDiagramControl Schema="{Binding ErdSchema}" Height="420" />
                 </DockPanel>
             </Border>
         </DockPanel>

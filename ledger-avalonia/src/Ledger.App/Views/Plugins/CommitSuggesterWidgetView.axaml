@@ -1,0 +1,11 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:CompileBindings="False"
+             x:Class="Ledger.App.Views.Plugins.CommitSuggesterWidgetView">
+  <Border x:Name="RootBorder" Classes="commit-suggester-widget" Padding="4,2" CornerRadius="4">
+    <StackPanel Orientation="Horizontal" Spacing="4">
+      <TextBlock Text="AI" FontSize="8" FontWeight="SemiBold" />
+      <TextBlock x:Name="SuggestionText" FontSize="9" />
+    </StackPanel>
+  </Border>
+</UserControl>

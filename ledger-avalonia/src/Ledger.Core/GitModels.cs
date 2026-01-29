@@ -8,7 +8,9 @@ public sealed record BranchInfo(
     bool IsLocalOnly,
     string CommitHash,
     string Subject,
-    DateTimeOffset? LastCommitDate);
+    DateTimeOffset? LastCommitDate,
+    DateTimeOffset? FirstCommitDate,
+    int CommitCount);
 
 public sealed record WorktreeInfo(
     string Path,
@@ -18,7 +20,8 @@ public sealed record WorktreeInfo(
     int Additions,
     int Deletions,
     bool IsCurrent,
-    DateTimeOffset? LastModified);
+    DateTimeOffset? LastModified,
+    bool IsWorkingFolder = false);
 
 public sealed record CommitInfo(
     string Hash,
@@ -36,4 +39,6 @@ public sealed record CommitInfo(
 public sealed record StashInfo(
     string Reference,
     string Message,
-    DateTimeOffset Date);
+    DateTimeOffset Date,
+    string Branch = "",
+    bool IsRedundant = false);

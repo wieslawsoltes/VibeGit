@@ -1,0 +1,77 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:Ledger.App.Converters"
+             x:CompileBindings="False"
+             x:Class="Ledger.App.Views.Plugins.AiReviewAppView">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="plugin-app-header">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="AI Review" FontWeight="SemiBold" FontSize="14" />
+          <TextBlock Text="{Binding ViewModel.RepoPath}" Classes="muted" FontSize="10"
+                     TextTrimming="CharacterEllipsis" MaxWidth="220" />
+        </StackPanel>
+        <Button DockPanel.Dock="Right" Content="Refresh" Classes="btn btn-xs" Click="OnRefreshClicked" />
+      </DockPanel>
+    </Border>
+
+    <ScrollViewer>
+      <StackPanel Spacing="8" Margin="8">
+        <TextBlock Text="Open a repository to start AI review." Classes="muted" FontSize="10"
+                   IsVisible="{Binding ViewModel.RepoPath, Converter={x:Static conv:StringEmptyConverter.Instance}}" />
+
+        <StackPanel Spacing="6"
+                    IsVisible="{Binding ActiveNavItem, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=queue}">
+          <TextBlock Text="Review Queue" FontWeight="SemiBold" FontSize="11" />
+          <ItemsControl ItemsSource="{Binding ViewModel.Commits}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Classes="panel" Padding="6" Margin="0,0,0,4">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Subject}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding Author}" Classes="muted" FontSize="9" />
+                      <TextBlock Text="{Binding Date, Converter={x:Static conv:RelativeTimeConverter.Instance}}" Classes="muted" FontSize="9" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <StackPanel Spacing="6"
+                    IsVisible="{Binding ActiveNavItem, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=insights}">
+          <TextBlock Text="Insights" FontWeight="SemiBold" FontSize="11" />
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+            <Border Grid.Column="0" Classes="panel" Padding="6">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding ViewModel.Commits.Count}" FontSize="14" FontWeight="SemiBold" />
+                <TextBlock Text="Recent Commits" Classes="muted" FontSize="9" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="panel" Padding="6">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding ViewModel.PullRequests.Count}" FontSize="14" FontWeight="SemiBold" />
+                <TextBlock Text="Pull Requests" Classes="muted" FontSize="9" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Classes="panel" Padding="6">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding ViewModel.Branches.Count}" FontSize="14" FontWeight="SemiBold" />
+                <TextBlock Text="Active Branches" Classes="muted" FontSize="9" />
+              </StackPanel>
+            </Border>
+          </Grid>
+          <Border Classes="panel" Padding="6">
+            <StackPanel Spacing="4">
+              <TextBlock Text="AI Summary" FontWeight="SemiBold" FontSize="10" />
+              <TextBlock Text="Patterns detected in recent commits. Review hotspots and potential risks here."
+                         FontSize="9" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

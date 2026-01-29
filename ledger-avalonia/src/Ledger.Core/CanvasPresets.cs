@@ -12,8 +12,8 @@ public static class CanvasPresets
             IsPreset = true,
             Columns = new List<CanvasColumnConfig>
             {
-                new() { Id = "radar-prs", SlotType = "list", Panel = "pr-list", Width = null, MinWidth = 150, Label = "Pull Requests", Icon = "⬡", Collapsible = true },
-                new() { Id = "radar-worktrees", SlotType = "list", Panel = "worktree-list", Width = null, MinWidth = 150, Label = "Worktrees", Icon = "⧉", Collapsible = true },
+                new() { Id = "radar-prs", SlotType = "list", Panel = "pr-list", Width = null, MinWidth = 150, Label = "Pull Requests", Icon = "⊕", Collapsible = true },
+                new() { Id = "radar-worktrees", SlotType = "list", Panel = "worktree-list", Width = null, MinWidth = 150, Label = "Worktrees", Icon = "⊙", Collapsible = true },
                 new() { Id = "radar-commits", SlotType = "list", Panel = "commit-list", Width = null, MinWidth = 150, Label = "Commits", Icon = "◉", Collapsible = true },
                 new() { Id = "radar-branches", SlotType = "list", Panel = "branch-list", Width = null, MinWidth = 150, Label = "Branches", Icon = "⎇", Collapsible = true },
                 new() { Id = "radar-remotes", SlotType = "list", Panel = "remote-list", Width = null, MinWidth = 150, Label = "Remotes", Icon = "◈", Collapsible = true },

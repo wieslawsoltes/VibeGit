@@ -2,9 +2,10 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Ledger.App.ViewModels;
 using Ledger.Core;
-using Ledger.Services;
+using Ledger.Git;
 using System;
 using System.Linq;
 
@@ -12,6 +13,9 @@ namespace Ledger.App.Views;
 
 public partial class MainWindow : Window
 {
+    private const string RepoManagerTag = "repo-manager";
+    private const string RepoCurrentTag = "repo-current";
+
     public MainWindow()
     {
         InitializeComponent();
@@ -34,14 +38,16 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Ctrl+[ = Navigate back
-        if (e.Key == Key.OemOpenBrackets && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        var navModifier = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+
+        // Ctrl/Cmd+[ = Navigate back
+        if (e.Key == Key.OemOpenBrackets && navModifier)
         {
             viewModel.NavigateEditorBack();
             e.Handled = true;
         }
-        // Ctrl+] = Navigate forward
-        else if (e.Key == Key.OemCloseBrackets && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        // Ctrl/Cmd+] = Navigate forward
+        else if (e.Key == Key.OemCloseBrackets && navModifier)
         {
             viewModel.NavigateEditorForward();
             e.Handled = true;
@@ -85,6 +91,30 @@ public partial class MainWindow : Window
         if (DataContext is MainWindowViewModel viewModel)
         {
             await viewModel.OpenRepoInTerminalAsync();
+        }
+    }
+
+    private async void OnRepoPathClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.OpenRepoInBrowserAsync();
+        }
+    }
+
+    private void OnOpenRepoManagerClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.OpenRepositoryManagerPanel();
+        }
+    }
+
+    private void OnTitlebarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            BeginMoveDrag(e);
         }
     }
 
@@ -134,6 +164,12 @@ public partial class MainWindow : Window
     {
         if (DataContext is MainWindowViewModel viewModel)
         {
+            if (viewModel.IsSettingsActive)
+            {
+                viewModel.NavigateEditorBack();
+                return;
+            }
+
             viewModel.ActiveCanvasId = "focus";
             var focusCanvas = viewModel.Canvases.FirstOrDefault(canvas => string.Equals(canvas.Id, "focus", StringComparison.OrdinalIgnoreCase));
             var editorColumn = focusCanvas?.Columns.FirstOrDefault(column => string.Equals(column.Id, "focus-editor", StringComparison.OrdinalIgnoreCase));
@@ -469,7 +505,7 @@ public partial class MainWindow : Window
     {
         if (sender is ToggleSwitch toggle && toggle.Tag is PluginSettingsEntry plugin && DataContext is MainWindowViewModel viewModel)
         {
-            await viewModel.EnablePluginAsync(plugin);
+            await viewModel.RequestEnablePluginAsync(plugin);
         }
     }
 
@@ -478,6 +514,172 @@ public partial class MainWindow : Window
         if (sender is ToggleSwitch toggle && toggle.Tag is PluginSettingsEntry plugin && DataContext is MainWindowViewModel viewModel)
         {
             await viewModel.DisablePluginAsync(plugin);
+        }
+    }
+
+    private void OnOpenHomeClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.ActivePluginAppId = null;
+        }
+    }
+
+    private void OnPluginAppClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleButton toggle && toggle.Tag is PluginSettingsEntry plugin && DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.ActivePluginAppId = plugin.Id;
+        }
+    }
+
+    private void OnPluginNavClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleButton toggle && toggle.Tag is PluginNavItemEntry nav && DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.ActivePluginNavItemId = nav.Id;
+        }
+    }
+
+    private void OnOpenPluginSettingsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.PluginSettingsOpen = true;
+        }
+    }
+
+    private void OnClosePluginSettingsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.PluginSettingsOpen = false;
+        }
+    }
+
+    private void OnBackPluginSettingsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.SelectedPlugin = null;
+        }
+    }
+
+    private void OnConfigurePluginClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.Tag is PluginSettingsEntry plugin && DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.SelectedPlugin = plugin;
+        }
+    }
+
+    private void OnConfigurePluginPanelClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.Tag is PluginSettingsEntry plugin && DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.SelectedPlugin = plugin;
+            viewModel.PluginSettingsOpen = true;
+        }
+    }
+
+    private void OnPluginFilterClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.Tag is string filter &&
+            DataContext is MainWindowViewModel viewModel &&
+            Enum.TryParse(filter, true, out MainWindowViewModel.PluginFilterOption option))
+        {
+            viewModel.PluginFilter = option;
+        }
+    }
+
+    private void OnOpenPluginPanelClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.Tag is PluginSettingsEntry plugin && DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.OpenPluginPanel(plugin);
+        }
+    }
+
+    private void OnClosePluginPanelInstanceClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.Tag is string instanceId && DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.ClosePluginPanel(instanceId);
+        }
+    }
+
+    private void OnOpenPluginInstallDialogClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.PluginInstallDialogOpen = true;
+            viewModel.PluginInstallError = string.Empty;
+            viewModel.PluginInstallInput = string.Empty;
+        }
+    }
+
+    private void OnClosePluginInstallDialogClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.PluginInstallDialogOpen = false;
+            viewModel.PluginInstallError = string.Empty;
+        }
+    }
+
+    private void OnPluginInstallSourceClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.Tag is string source && DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.PluginInstallSource = source;
+        }
+    }
+
+    private async void OnInstallPluginClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.InstallPluginAsync();
+        }
+    }
+
+    private async void OnUninstallPluginClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.Tag is PluginSettingsEntry plugin && DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.UninstallPluginAsync(plugin);
+        }
+    }
+
+    private async void OnSavePluginConfigClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.SaveSelectedPluginConfigAsync();
+        }
+    }
+
+    private void OnResetPluginConfigClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.ResetSelectedPluginConfig();
+        }
+    }
+
+    private async void OnApprovePluginPermissionsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            await viewModel.ApprovePluginPermissionsAsync();
+        }
+    }
+
+    private void OnCancelPluginPermissionsClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel viewModel)
+        {
+            viewModel.CancelPluginPermissions();
         }
     }
 
@@ -505,6 +707,53 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void OnRepoChipKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel viewModel || sender is not Button button)
+        {
+            return;
+        }
+
+        var hasFallback = viewModel.OpenRepos.Count == 0;
+        var totalItems = viewModel.OpenRepos.Count + 1 + (hasFallback ? 1 : 0);
+        if (totalItems == 0)
+        {
+            return;
+        }
+
+        var index = GetRepoChipIndex(button, viewModel);
+        if (index < 0)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.Right:
+            case Key.Down:
+                FocusRepoChipIndex(viewModel, (index + 1) % totalItems);
+                e.Handled = true;
+                break;
+            case Key.Left:
+            case Key.Up:
+                FocusRepoChipIndex(viewModel, (index - 1 + totalItems) % totalItems);
+                e.Handled = true;
+                break;
+            case Key.Delete:
+            case Key.Back:
+                if (button.Tag is RepoEntry repo && viewModel.OpenRepos.Count > 1)
+                {
+                    await viewModel.CloseOpenRepoAsync(repo);
+                    e.Handled = true;
+                }
+                break;
+            case Key.Escape:
+                Focus();
+                e.Handled = true;
+                break;
+        }
+    }
+
     private async void OnCloseOpenRepoClicked(object? sender, RoutedEventArgs e)
     {
         if (sender is Button button && button.Tag is RepoEntry repo && DataContext is MainWindowViewModel viewModel)
@@ -519,6 +768,100 @@ public partial class MainWindow : Window
         {
             await viewModel.SwitchToRepoEntryAsync(repo);
         }
+    }
+
+    private int GetRepoChipIndex(Button button, MainWindowViewModel viewModel)
+    {
+        if (button.Tag is RepoEntry repo)
+        {
+            return viewModel.OpenRepos.IndexOf(repo);
+        }
+
+        if (button.Tag is string current && string.Equals(current, RepoCurrentTag, StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        if (button.Tag is string tag && string.Equals(tag, RepoManagerTag, StringComparison.Ordinal))
+        {
+            return viewModel.OpenRepos.Count == 0 ? 1 : viewModel.OpenRepos.Count;
+        }
+
+        return -1;
+    }
+
+    private void FocusRepoChipIndex(MainWindowViewModel viewModel, int index)
+    {
+        if (RepoSwitcherPanel is null)
+        {
+            return;
+        }
+
+        var hasFallback = viewModel.OpenRepos.Count == 0;
+        var managerIndex = hasFallback ? 1 : viewModel.OpenRepos.Count;
+
+        if (index == managerIndex)
+        {
+            FindRepoManagerButton()?.Focus();
+            return;
+        }
+
+        if (hasFallback && index == 0)
+        {
+            FindRepoCurrentButton()?.Focus();
+            return;
+        }
+
+        if (index < 0 || index >= viewModel.OpenRepos.Count)
+        {
+            return;
+        }
+
+        var repo = viewModel.OpenRepos[index];
+        FindRepoChipButton(repo)?.Focus();
+    }
+
+    private Button? FindRepoChipButton(RepoEntry repo)
+    {
+        if (RepoSwitcherPanel is null)
+        {
+            return null;
+        }
+
+        return RepoSwitcherPanel.GetVisualDescendants()
+            .OfType<Button>()
+            .FirstOrDefault(button =>
+                button.Tag is RepoEntry entry &&
+                button.Classes.Contains("repo-chip-btn") &&
+                Equals(entry, repo));
+    }
+
+    private Button? FindRepoManagerButton()
+    {
+        if (RepoSwitcherPanel is null)
+        {
+            return null;
+        }
+
+        return RepoSwitcherPanel.GetVisualDescendants()
+            .OfType<Button>()
+            .FirstOrDefault(button =>
+                button.Tag is string tag &&
+                string.Equals(tag, RepoManagerTag, StringComparison.Ordinal));
+    }
+
+    private Button? FindRepoCurrentButton()
+    {
+        if (RepoSwitcherPanel is null)
+        {
+            return null;
+        }
+
+        return RepoSwitcherPanel.GetVisualDescendants()
+            .OfType<Button>()
+            .FirstOrDefault(button =>
+                button.Tag is string tag &&
+                string.Equals(tag, RepoCurrentTag, StringComparison.Ordinal));
     }
 
     private void OnAddCanvasColumnClicked(object? sender, RoutedEventArgs e)

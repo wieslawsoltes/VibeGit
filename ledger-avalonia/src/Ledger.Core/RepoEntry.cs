@@ -6,4 +6,5 @@ public sealed record RepoEntry
     public string Name { get; init; } = string.Empty;
     public bool IsActive { get; init; }
     public bool IsOpen { get; init; }
+    public bool IsSwitching { get; init; }
 }

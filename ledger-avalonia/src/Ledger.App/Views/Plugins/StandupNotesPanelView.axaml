@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:Ledger.App.Converters"
+             x:CompileBindings="False"
+             x:Class="Ledger.App.Views.Plugins.StandupNotesPanelView">
+  <StackPanel Spacing="8" Classes="standup-panel">
+    <Border Classes="standup-header" Padding="6">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button Content="&lt;" Click="OnPreviousDayClicked" Classes="btn btn-xs standup-nav-button" />
+          <Border Classes="standup-date-display" Padding="6,2">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{Binding DateDisplay}" FontSize="10" FontWeight="SemiBold" />
+              <Border Classes="standup-today-badge" Padding="4,0" IsVisible="{Binding IsToday}">
+                <TextBlock Text="Today" FontSize="8" />
+              </Border>
+            </StackPanel>
+          </Border>
+          <Button Content="&gt;" Click="OnNextDayClicked" Classes="btn btn-xs standup-nav-button" IsEnabled="{Binding CanGoForward}" />
+          <Button Content="Today" Click="OnTodayClicked" Classes="btn btn-xs standup-today-button"
+                  IsVisible="{Binding IsToday, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+          <Button Content="Refresh" Click="OnRefreshClicked" Classes="btn btn-xs standup-action-button"
+                  IsEnabled="{Binding IsLoading, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
+          <Button Content="{Binding CopyLabel}" Click="OnCopyClicked" Classes="btn btn-xs standup-action-button standup-copy-button" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <TextBlock Text="Open a repository to generate standup notes." Classes="muted" FontSize="10"
+               IsVisible="{Binding RepoPath, Converter={x:Static conv:StringEmptyConverter.Instance}}" />
+
+    <StackPanel Orientation="Horizontal" Spacing="6" Classes="standup-stats">
+      <Border Classes="standup-stat" Padding="6,4">
+        <TextBlock Text="{Binding CommitCount, StringFormat={}{0} commits}" FontSize="9" />
+      </Border>
+      <Border Classes="standup-stat" Padding="6,4">
+        <TextBlock Text="{Binding OpenPullRequestCount, StringFormat={}{0} open PRs}" FontSize="9" />
+      </Border>
+    </StackPanel>
+
+    <Border Classes="panel standup-notes" Padding="8">
+      <StackPanel Spacing="6">
+        <TextBlock Text="Generated Notes" FontWeight="SemiBold" FontSize="10" />
+        <Border Classes="standup-loading" Padding="8" IsVisible="{Binding IsLoading}">
+          <TextBlock Text="Loading git data..." FontSize="9" Classes="muted" />
+        </Border>
+        <TextBox Text="{Binding StandupNotes}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                 FontFamily="Consolas,Menlo,monospace" FontSize="9"
+                 IsVisible="{Binding IsLoading, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
+      </StackPanel>
+    </Border>
+
+    <StackPanel Spacing="6" IsVisible="{Binding HasCommits}">
+      <TextBlock Text="Commits on this day" FontWeight="SemiBold" FontSize="10" />
+      <ItemsControl ItemsSource="{Binding Commits}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Classes="standup-commit-item" Padding="6,4" Margin="0,0,0,4">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                <TextBlock Text="{Binding ShortHash}" FontFamily="Consolas,Menlo,monospace" FontSize="9"
+                           Classes="muted" />
+                <TextBlock Grid.Column="1" Text="{Binding Message}" FontSize="9" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{Binding TimeDisplay}" FontSize="9" Classes="muted" />
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

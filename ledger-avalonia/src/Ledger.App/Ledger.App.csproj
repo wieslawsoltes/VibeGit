@@ -29,7 +29,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Ledger.Core\Ledger.Core.csproj" />
-    <ProjectReference Include="..\Ledger.Services\Ledger.Services.csproj" />
+    <ProjectReference Include="..\Ledger.Git\Ledger.Git.csproj" />
+    <ProjectReference Include="..\Ledger.Plugins\Ledger.Plugins.csproj" />
+    <ProjectReference Include="..\Ledger.GitHub\Ledger.GitHub.csproj" />
+    <ProjectReference Include="..\Ledger.AI\Ledger.AI.csproj" />
+    <ProjectReference Include="..\Ledger.Insights\Ledger.Insights.csproj" />
+    <ProjectReference Include="..\Ledger.Preview\Ledger.Preview.csproj" />
     <ProjectReference Include="..\Ledger.Infrastructure\Ledger.Infrastructure.csproj" />
+    <ProjectReference Include="..\Ledger.UI\Ledger.UI.csproj" />
+    <ProjectReference Include="..\Ledger.Themes\Ledger.Themes.csproj" />
   </ItemGroup>
 </Project>

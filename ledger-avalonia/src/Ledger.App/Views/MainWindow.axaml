@@ -12,6 +12,9 @@
         x:Name="MainWindowRoot"
         x:DataType="vm:MainWindowViewModel"
         Icon="/Assets/avalonia-logo.ico"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="OSXThickTitleBar"
+        ExtendClientAreaTitleBarHeightHint="36"
         Title="Ledger.App">
 
     <Design.DataContext>
@@ -22,64 +25,200 @@
 
     <Grid>
         <DockPanel Margin="0" LastChildFill="True">
-            <Border DockPanel.Dock="Top" Padding="8,4" Classes="app-header">
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                    <!-- Left: Repo path -->
-                    <Border Classes="repo-path" MaxWidth="200">
-                        <TextBlock Text="{Binding RepoPath, TargetNullValue=No repo}" TextTrimming="CharacterEllipsis" FontSize="11" />
-                    </Border>
+            <Border DockPanel.Dock="Top" Classes="window-titlebar">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <Border Background="Transparent" PointerPressed="OnTitlebarPointerPressed" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Classes="window-titlebar-actions"
+                                IsVisible="{Binding RepoPath, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+                        <ToggleButton Tag="radar-editor" Click="OnToggleRadarEditorClicked"
+                                      IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=radar}"
+                                      IsChecked="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=radar-editor}"
+                                      Classes="panel-toggle-btn"
+                                      ToolTip.Tip="Toggle Detail Panel">
+                            <Grid Width="16" Height="16">
+                                <Border Classes="panel-toggle-outline" />
+                                <Border Classes="panel-toggle-fill panel-toggle-fill-right" />
+                            </Grid>
+                        </ToggleButton>
+                        <ToggleButton Tag="focus-sidebar" Click="OnToggleFocusSidebarClicked"
+                                      IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=focus}"
+                                      IsChecked="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=focus-sidebar}"
+                                      Classes="panel-toggle-btn"
+                                      ToolTip.Tip="Toggle Sidebar Panel">
+                            <Grid Width="16" Height="16">
+                                <Border Classes="panel-toggle-outline" />
+                                <Border Classes="panel-toggle-fill panel-toggle-fill-left" />
+                            </Grid>
+                        </ToggleButton>
+                        <ToggleButton Tag="focus-viz" Click="OnToggleFocusGraphClicked"
+                                      IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=focus}"
+                                      IsChecked="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=focus-viz}"
+                                      Classes="panel-toggle-btn"
+                                      ToolTip.Tip="Toggle Graph Panel">
+                            <Grid Width="16" Height="16">
+                                <Border Classes="panel-toggle-outline" />
+                                <Border Classes="panel-toggle-fill panel-toggle-fill-center" />
+                            </Grid>
+                        </ToggleButton>
+                        <ToggleButton Tag="focus-editor" Click="OnToggleFocusEditorClicked"
+                                      IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=focus}"
+                                      IsChecked="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=focus-editor}"
+                                      Classes="panel-toggle-btn"
+                                      ToolTip.Tip="Toggle Detail Panel">
+                            <Grid Width="16" Height="16">
+                                <Border Classes="panel-toggle-outline" />
+                                <Border Classes="panel-toggle-fill panel-toggle-fill-right" />
+                            </Grid>
+                        </ToggleButton>
+                        <ToggleButton Click="OnOpenSettingsClicked" Classes="panel-toggle-btn settings-toggle"
+                                      IsChecked="{Binding IsSettingsActive}"
+                                      ToolTip.Tip="Settings">
+                            <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                <Canvas Width="16" Height="16">
+                                    <Ellipse Width="5" Height="5"
+                                             Canvas.Left="5.5" Canvas.Top="5.5"
+                                             Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                             StrokeThickness="1" />
+                                    <Path Data="M8 1 L8.5 3 L9.5 3.5 L11.5 2.5 L13 4 L12 6 L12.5 7 L14.5 7.5 L14.5 8.5 L12.5 9 L12 10 L13 12 L11.5 13.5 L9.5 12.5 L8.5 13 L8 15 L7.5 15 L7 13 L6 12.5 L4 13.5 L2.5 12 L3.5 10 L3 9 L1 8.5 L1 7.5 L3 7 L3.5 6 L2.5 4 L4 2.5 L6 3.5 L7 3 L7.5 1 Z"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                          StrokeThickness="1"
+                                          StrokeLineCap="Round"
+                                          Fill="Transparent" />
+                                </Canvas>
+                            </Viewbox>
+                        </ToggleButton>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Border DockPanel.Dock="Top" Padding="16,12" Classes="app-header">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <!-- Left: Repo switcher + path -->
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center"
+                                IsVisible="{Binding RepoPath, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+                        <Border Classes="repo-switcher">
+                            <StackPanel x:Name="RepoSwitcherPanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <ItemsControl ItemsSource="{Binding OpenRepos}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="6" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Classes="repo-chip" Classes.active="{Binding IsActive}"
+                                                    Classes.switching="{Binding IsSwitching}">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <Button Tag="{Binding}" Click="OnSwitchOpenRepoClicked"
+                                                            Classes="repo-chip-btn" ToolTip.Tip="{Binding Path}"
+                                                            KeyDown="OnRepoChipKeyDown">
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                                                    </Button>
+                                                    <Button Content="×" Tag="{Binding}" Click="OnCloseOpenRepoClicked"
+                                                            Classes="repo-chip-close"
+                                                            IsTabStop="False"
+                                                            IsVisible="{Binding DataContext.HasMultipleOpenRepos, ElementName=MainWindowRoot}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Border Classes="repo-chip active"
+                                        IsVisible="{Binding OpenRepos.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}">
+                                    <Button Classes="repo-chip-btn" Tag="repo-current" KeyDown="OnRepoChipKeyDown"
+                                            ToolTip.Tip="{Binding RepoPath}">
+                                        <TextBlock Text="{Binding RepoPath, Converter={x:Static conv:RepoPathDisplayConverter.Instance}}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </Button>
+                                </Border>
+                                <Button Click="OnOpenRepoManagerClicked" Classes="repo-chip add"
+                                        Tag="repo-manager" KeyDown="OnRepoChipKeyDown"
+                                        ToolTip.Tip="Manage repositories">
+                                    <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                        <Path Data="M14 17H5 M19 7h-9 M20 17 A3 3 0 1 0 14 17 A3 3 0 1 0 20 17 M10 7 A3 3 0 1 0 4 7 A3 3 0 1 0 10 7"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              StrokeThickness="1.2"
+                                              StrokeLineCap="Round"
+                                              Fill="Transparent" />
+                                    </Viewbox>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                        <Button Classes="repo-path" MaxWidth="280" Click="OnRepoPathClicked" ToolTip.Tip="{Binding RepoPath}">
+                            <TextBlock Text="{Binding RepoPath, Converter={x:Static conv:RepoPathDisplayConverter.Instance}}"
+                                       TextTrimming="CharacterEllipsis" FontSize="11" />
+                        </Button>
+                    </StackPanel>
                     
                     <!-- Center: View toggles and status -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="2">
-                            <ToggleButton Content="Radar" Tag="radar" Click="OnCanvasToggleClicked"
-                                          IsChecked="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=radar}"
-                                          Classes="view-toggle-btn" />
-                            <ToggleButton Content="Focus" Tag="focus" Click="OnCanvasToggleClicked"
-                                          IsChecked="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=focus}"
-                                          Classes="view-toggle-btn" />
-                            <ToggleButton Content="Graph" Tag="graph" Click="OnCanvasToggleClicked"
-                                          IsChecked="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=graph}"
-                                          Classes="view-toggle-btn" />
-                        </StackPanel>
-                        <Border Width="1" Height="16" Background="{DynamicResource BorderSubtleBrush}" />
-                        <StackPanel Orientation="Horizontal" Spacing="2">
-                            <ToggleButton Content="Detail" Tag="radar-editor" Click="OnToggleRadarEditorClicked"
-                                          IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=radar}"
-                                          IsChecked="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=radar-editor}"
-                                          Classes="view-toggle-btn" />
-                            <ToggleButton Content="Sidebar" Tag="focus-sidebar" Click="OnToggleFocusSidebarClicked"
-                                          IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=focus}"
-                                          IsChecked="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=focus-sidebar}"
-                                          Classes="view-toggle-btn" />
-                            <ToggleButton Content="Graph" Tag="focus-viz" Click="OnToggleFocusGraphClicked"
-                                          IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=focus}"
-                                          IsChecked="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=focus-viz}"
-                                          Classes="view-toggle-btn" />
-                            <ToggleButton Content="Editor" Tag="focus-editor" Click="OnToggleFocusEditorClicked"
-                                          IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=focus}"
-                                          IsChecked="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnVisibilityConverter.Instance}, ConverterParameter=focus-editor}"
-                                          Classes="view-toggle-btn" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding StatusMessage}" Classes="muted" VerticalAlignment="Center" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
+                                IsVisible="{Binding RepoPath, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+                        <Border Classes="view-toggle">
+                            <ItemsControl ItemsSource="{Binding Canvases}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" Spacing="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <ToggleButton Tag="{Binding Id}" Click="OnCanvasToggleClicked" Classes="view-toggle-btn"
+                                                      ToolTip.Tip="{Binding Name}">
+                                            <ToggleButton.IsChecked>
+                                                <MultiBinding Converter="{x:Static conv:StringEqualsMultiConverter.Instance}">
+                                                    <Binding Path="DataContext.ActiveCanvasId" ElementName="MainWindowRoot" />
+                                                    <Binding Path="Id" />
+                                                </MultiBinding>
+                                            </ToggleButton.IsChecked>
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <TextBlock Text="{Binding Icon, TargetNullValue=◻}" Classes="view-icon" />
+                                                <TextBlock Text="{Binding Name}" Classes="view-label" />
+                                            </StackPanel>
+                                        </ToggleButton>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
                     </StackPanel>
                     
                     <!-- Right: Actions -->
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
-                        <Button Content="◀" Click="OnEditorBackClicked" IsEnabled="{Binding CanNavigateEditorBack}" Classes="btn btn-sm" ToolTip.Tip="Go Back" />
-                        <Button Content="▶" Click="OnEditorForwardClicked" IsEnabled="{Binding CanNavigateEditorForward}" Classes="btn btn-sm" ToolTip.Tip="Go Forward" />
-                        <Border Width="1" Height="16" Background="{DynamicResource BorderSubtleBrush}" />
-                        <Button Content="📁" Click="OnSelectRepositoryClicked" Classes="btn btn-sm" ToolTip.Tip="Select Repository" />
-                        <Button Content="↓" Click="OnFetchAllClicked" Classes="btn btn-sm" ToolTip.Tip="Fetch all remotes" IsEnabled="{Binding IsLoading, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
-                        <Button Click="OnPullClicked" Classes="btn btn-sm" ToolTip.Tip="Pull current branch" IsEnabled="{Binding IsLoading, Converter={x:Static conv:BooleanNegationConverter.Instance}}">
-                            <TextBlock Text="⤓" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Click="OnSelectRepositoryClicked" Classes="btn btn-secondary"
+                                IsVisible="{Binding RepoPath, Converter={x:Static conv:ObjectNullConverter.Instance}}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                    <Path Data="M1.5 3.5a1 1 0 0 1 1-1h3.59a1 1 0 0 1 .7.3l1.42 1.4h5.29a1 1 0 0 1 1 1v7.3a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-9z"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.2"
+                                          StrokeLineCap="Round"
+                                          Fill="Transparent" />
+                                </Viewbox>
+                                <TextBlock Text="Select Repository" Classes="view-label" />
+                            </StackPanel>
                         </Button>
-                        <CheckBox Content="Rebase" IsChecked="{Binding PullWithRebase}" VerticalAlignment="Center" FontSize="10" />
-                        <Button Click="OnRefreshClicked" Classes="btn btn-sm" ToolTip.Tip="Refresh" IsEnabled="{Binding IsLoading, Converter={x:Static conv:BooleanNegationConverter.Instance}}">
-                            <TextBlock Text="↻" Classes.spinning="{Binding IsLoading}" />
-                        </Button>
-                        <Button Content="⌘" Click="OnOpenTerminalClicked" Classes="btn btn-sm" ToolTip.Tip="Open Terminal" />
-                        <Button Content="⚙" Click="OnOpenSettingsClicked" Classes="btn btn-sm" ToolTip.Tip="Settings" />
+                        <Border Classes="view-toggle"
+                                IsVisible="{Binding RepoPath, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                <Button Click="OnSelectRepositoryClicked" Classes="view-toggle-btn" ToolTip.Tip="Change Repository">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                            <Path Data="M1.5 3.5a1 1 0 0 1 1-1h3.59a1 1 0 0 1 .7.3l1.42 1.4h5.29a1 1 0 0 1 1 1v7.3a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-9z"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  StrokeThickness="1.2"
+                                                  StrokeLineCap="Round"
+                                                  Fill="Transparent" />
+                                        </Viewbox>
+                                        <TextBlock Text="Change" Classes="view-label" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Click="OnRefreshClicked" Classes="view-toggle-btn active" ToolTip.Tip="Refresh"
+                                        IsEnabled="{Binding CanRefresh}">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="↻" Classes="view-icon" Classes.spinning="{Binding IsRefreshSpinning}" />
+                                        <TextBlock Text="{Binding RefreshButtonLabel}" Classes="view-label" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -93,18 +232,98 @@
             </Border>
 
             <Border Margin="0" Classes="canvas-surface">
-                <Grid>
-                    <!-- Empty state when no repository is selected -->
-                    <StackPanel Classes="empty-state" IsVisible="{Binding RepoPath, Converter={x:Static conv:ObjectNullConverter.Instance}}">
-                        <TextBlock Text="◈" Classes="empty-icon" />
-                        <TextBlock Text="Welcome to Ledger" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" />
-                        <TextBlock Text="Select a git repository to view your branches, worktrees and pull requests" 
-                                   Classes="muted" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="400" TextWrapping="Wrap" Margin="0,8,0,16" />
-                        <Button Content="📁 Select Repository" Click="OnSelectRepositoryClicked" Classes="btn btn-large btn-primary" HorizontalAlignment="Center" />
-                    </StackPanel>
+                <Grid ColumnDefinitions="Auto,*">
+                    <Border Grid.Column="0" Classes="plugin-sidebar"
+                            IsVisible="{Binding RepoPath, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+                        <Grid RowDefinitions="Auto,*,Auto">
+                            <StackPanel Spacing="4">
+                                <ToggleButton Classes="plugin-sidebar-icon"
+                                              IsChecked="{Binding ActivePluginAppId, Converter={x:Static conv:ObjectNullConverter.Instance}}"
+                                              Click="OnOpenHomeClicked"
+                                              ToolTip.Tip="Home">
+                                    <Viewbox Width="20" Height="20" Stretch="Uniform">
+                                        <Canvas Width="24" Height="24">
+                                            <Path Data="M6 3v12"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                  StrokeThickness="2"
+                                                  StrokeLineCap="Round" />
+                                            <Ellipse Width="6" Height="6"
+                                                     Canvas.Left="15" Canvas.Top="3"
+                                                     Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                     StrokeThickness="2" />
+                                            <Ellipse Width="6" Height="6"
+                                                     Canvas.Left="3" Canvas.Top="15"
+                                                     Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                     StrokeThickness="2" />
+                                            <Path Data="M18 9 A9 9 0 0 1 9 18"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                  StrokeThickness="2"
+                                                  StrokeLineCap="Round" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </ToggleButton>
+                                <Border Classes="plugin-sidebar-divider"
+                                        IsVisible="{Binding AppPlugins.Count, Converter={x:Static conv:CountGreaterThanZeroConverter.Instance}}" />
+                                <ItemsControl ItemsSource="{Binding AppPlugins}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Vertical" Spacing="4" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <ToggleButton Classes="plugin-sidebar-icon"
+                                                                              IsChecked="{Binding IsActive}"
+                                                                              Click="OnPluginAppClicked"
+                                                                              Tag="{Binding}"
+                                                                              ToolTip.Tip="{Binding IconTooltip}">
+                                                <Viewbox Width="20" Height="20" Stretch="Uniform">
+                                                    <Path Data="{Binding Icon, Converter={x:Static conv:PluginIconConverter.Instance}}"
+                                                          Classes="plugin-icon"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" />
+                                                </Viewbox>
+                                            </ToggleButton>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <Border Grid.Row="1" Classes="plugin-sidebar-spacer" />
+                            <Button Grid.Row="2" Classes="plugin-sidebar-icon plugin-sidebar-icon-settings"
+                                    Click="OnOpenPluginSettingsClicked"
+                                    ToolTip.Tip="Plugin Settings">
+                                <Viewbox Width="20" Height="20" Stretch="Uniform" Tag="settings">
+                                    <Path Data="{Binding Tag, RelativeSource={RelativeSource AncestorType=Viewbox}, Converter={x:Static conv:PluginIconConverter.Instance}}"
+                                          Classes="plugin-icon"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                </Viewbox>
+                            </Button>
+                        </Grid>
+                    </Border>
 
-                      <Grid IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=radar}"
-                          ColumnDefinitions="*,*,*,*,*,*,*" ColumnSpacing="1" Background="{DynamicResource BorderSubtleBrush}" MinWidth="0">
+                    <Grid Grid.Column="1">
+                        <!-- Empty state when no repository is selected -->
+                        <StackPanel Classes="empty-state" IsVisible="{Binding ShowEmptyState}">
+                            <TextBlock Text="◈" Classes="empty-icon" />
+                            <TextBlock Text="Welcome to Ledger" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" />
+                            <TextBlock Text="Select a git repository to view your branches, worktrees and pull requests" 
+                                       Classes="muted" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="400" TextWrapping="Wrap" Margin="0,8,0,16" />
+                            <Button Click="OnSelectRepositoryClicked" Classes="btn btn-large btn-primary" HorizontalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                        <Path Data="M1.5 3.5a1 1 0 0 1 1-1h3.59a1 1 0 0 1 .7.3l1.42 1.4h5.29a1 1 0 0 1 1 1v7.3a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-9z"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              StrokeThickness="1.2"
+                                              StrokeLineCap="Round"
+                                              Fill="Transparent" />
+                                    </Viewbox>
+                                    <TextBlock Text="Select Repository" FontWeight="Medium" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <Grid IsVisible="{Binding ShowMainCanvas}">
+                          <Grid IsVisible="{Binding ActiveCanvasId, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=radar}"
+                              ColumnDefinitions="*,*,*,*,*,*,*" ColumnSpacing="1" Background="{DynamicResource BorderSubtleBrush}" MinWidth="0">
                     <!-- Pull Requests -->
                                 <Border Grid.Column="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnIndexConverter.Instance}, ConverterParameter=radar-prs}"
                                     Classes="panel list-panel canvas-column"
@@ -116,7 +335,7 @@
                             <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="radar-prs" DragDelta="OnCanvasColumnResizeDragDelta" />
                             <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <TextBlock Text="⬡" />
+                                    <TextBlock Text="⊕" />
                                     <TextBlock Text="Pull Requests" Classes="column-title" />
                                 </StackPanel>
                                 <TextBlock Grid.Column="1" Text="{Binding PullRequestActiveFilter}" IsVisible="{Binding PullRequestActiveFilter, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" Classes="active-filter-badge" />
@@ -127,7 +346,11 @@
                             </Grid>
                             <StackPanel DockPanel.Dock="Top" IsVisible="{Binding PullRequestFiltersOpen}" Margin="0,6,0,6" Spacing="4">
                                 <TextBlock Text="Search" Classes="muted" />
-                                <TextBox Text="{Binding PullRequestSearch}" Watermark="Title or branch..." />
+                                <TextBox Text="{Binding PullRequestSearch}" Watermark="Title, branch, author..." />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ComboBox ItemsSource="{Binding PullRequestFilterOptions}" SelectedItem="{Binding PullRequestFilter}" Width="130" />
+                                    <ComboBox ItemsSource="{Binding PullRequestSortOptions}" SelectedItem="{Binding PullRequestSort}" Width="130" />
+                                </StackPanel>
                             </StackPanel>
                             <ListBox ItemsSource="{Binding FilteredPullRequests}" SelectedItem="{Binding SelectedPullRequest}" DoubleTapped="OnPullRequestDoubleTapped">
                                 <ListBox.ContextMenu>
@@ -139,10 +362,9 @@
                                 </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Spacing="1">
+                                        <StackPanel Spacing="2">
                                             <TextBlock Text="{Binding Title}" FontSize="11" TextTrimming="CharacterEllipsis" />
                                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <TextBlock Text="{Binding HeadRef}" Classes="muted" FontSize="10" />
                                                 <Border Classes="badge warning" Padding="2,0" IsVisible="{Binding IsDraft}">
                                                     <TextBlock Text="draft" FontSize="9" />
                                                 </Border>
@@ -150,6 +372,25 @@
                                                     <TextBlock Text="{Binding ReviewDecision}" FontSize="9" />
                                                 </Border>
                                             </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <TextBlock Text="{Binding HeadRef}" Classes="muted" FontSize="10" />
+                                                <TextBlock Text="→" Classes="muted" FontSize="10" />
+                                                <TextBlock Text="{Binding BaseRef}" Classes="muted" FontSize="10" />
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding Number, StringFormat=#{0}}" Classes="muted" FontSize="9" />
+                                                <TextBlock Text="{Binding Author, StringFormat=@{0}}" Classes="muted" FontSize="9" />
+                                                <TextBlock Text="{Binding UpdatedAt, Converter={x:Static conv:RelativeTimeConverter.Instance}}" Classes="muted" FontSize="9" />
+                                                <TextBlock Text="{Binding Comments, StringFormat=💬 {0}}" Classes="muted" FontSize="9"
+                                                           IsVisible="{Binding Comments, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
+                                                <TextBlock Text="{Binding Additions, StringFormat=+{0}}" FontSize="9" Foreground="{DynamicResource SuccessBrush}"
+                                                           IsVisible="{Binding Additions, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
+                                                <TextBlock Text="{Binding Deletions, StringFormat=-{0}}" FontSize="9" Foreground="{DynamicResource ErrorBrush}"
+                                                           IsVisible="{Binding Deletions, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
+                                            </StackPanel>
+                                            <controls:PluginWidgetSlot Slot="pr-list-item"
+                                                                       ViewModel="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                       Context="{Binding}" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -192,19 +433,35 @@
                                         <MenuItem Header="Checkout" Click="OnCheckoutBranchClicked" />
                                     </ContextMenu>
                                 </ListBox.ContextMenu>
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Spacing="1">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                        <StackPanel Spacing="2">
                                             <StackPanel Orientation="Horizontal" Spacing="4">
                                                 <TextBlock Text="{Binding Name}" FontSize="11" />
                                                 <Border Classes="badge success" Padding="2,0" IsVisible="{Binding IsCurrent}">
-                                                    <TextBlock Text="✓" FontSize="9" />
+                                                    <TextBlock Text="current" FontSize="9" />
+                                                </Border>
+                                                <Border Classes="badge info" Padding="2,0" IsVisible="{Binding IsLocalOnly}">
+                                                    <TextBlock Text="local" FontSize="9" />
+                                                </Border>
+                                                <Border Classes="badge warning" Padding="2,0"
+                                                        IsVisible="{Binding IsMerged, Converter={x:Static conv:BooleanNegationConverter.Instance}}">
+                                                    <TextBlock Text="unmerged" FontSize="9" />
                                                 </Border>
                                             </StackPanel>
                                             <TextBlock Text="{Binding Subject}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding CommitHash, Converter={x:Static conv:ShortHashConverter.Instance}}" Classes="muted" FontSize="9" />
+                                                <TextBlock Text="{Binding LastCommitDate, Converter={x:Static conv:RelativeTimeConverter.Instance}}" Classes="muted" FontSize="9" />
+                                                <TextBlock Text="{Binding CommitCount, StringFormat={}{0} commits}" Classes="muted" FontSize="9"
+                                                           IsVisible="{Binding CommitCount, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
+                                            </StackPanel>
+                                            <controls:PluginWidgetSlot Slot="branch-list-item"
+                                                                       ViewModel="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                       Context="{Binding}" />
                                         </StackPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
                             </ListBox>
                             <TextBlock Text="No branches" Classes="muted" IsVisible="{Binding FilteredLocalBranches.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
                         </DockPanel>
@@ -221,7 +478,7 @@
                                 <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="radar-worktrees" DragDelta="OnCanvasColumnResizeDragDelta" />
                             <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <TextBlock Text="⧉" />
+                                    <TextBlock Text="⊙" />
                                     <TextBlock Text="Worktrees" Classes="column-title" />
                                 </StackPanel>
                                 <TextBlock Grid.Column="1" Text="{Binding WorktreeActiveFilter}" IsVisible="{Binding WorktreeActiveFilter, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" Classes="active-filter-badge" />
@@ -248,9 +505,29 @@
                                 </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Path}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Branch}" Classes="muted" FontSize="10" />
+                                        <StackPanel Spacing="2">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <TextBlock Text="{Binding Path, Converter={x:Static conv:PathToNameConverter.Instance}}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                                <Border Classes="badge info" Padding="2,0" IsVisible="{Binding IsWorkingFolder}">
+                                                    <TextBlock Text="working" FontSize="9" />
+                                                </Border>
+                                                <Border Classes="badge success" Padding="2,0" IsVisible="{Binding IsCurrent}">
+                                                    <TextBlock Text="current" FontSize="9" />
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Branch}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Path}" Classes="muted" FontSize="9" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding Additions, StringFormat=+{0}}" FontSize="9" Foreground="{DynamicResource SuccessBrush}"
+                                                           IsVisible="{Binding Additions, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
+                                                <TextBlock Text="{Binding Deletions, StringFormat=-{0}}" FontSize="9" Foreground="{DynamicResource ErrorBrush}"
+                                                           IsVisible="{Binding Deletions, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
+                                                <TextBlock Text="{Binding ChangedFiles, StringFormat={}{0} files}" FontSize="9" Classes="muted"
+                                                           IsVisible="{Binding ChangedFiles, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
+                                            </StackPanel>
+                                            <controls:PluginWidgetSlot Slot="worktree-list-item"
+                                                                       ViewModel="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                       Context="{Binding}" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -281,8 +558,11 @@
                             </Grid>
                             <StackPanel DockPanel.Dock="Top" IsVisible="{Binding StashFiltersOpen}" Margin="0,6,0,6" Spacing="4">
                                 <TextBlock Text="Search" Classes="muted" />
-                                <TextBox Text="{Binding StashSearch}" Watermark="Message..." />
-                                <ComboBox ItemsSource="{Binding StashSortOptions}" SelectedItem="{Binding StashSort}" Width="140" />
+                                <TextBox Text="{Binding StashSearch}" Watermark="Message or branch..." />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ComboBox ItemsSource="{Binding StashFilterOptions}" SelectedItem="{Binding StashFilter}" Width="130" />
+                                    <ComboBox ItemsSource="{Binding StashSortOptions}" SelectedItem="{Binding StashSort}" Width="130" />
+                                </StackPanel>
                             </StackPanel>
                             <ListBox ItemsSource="{Binding FilteredStashes}" SelectedItem="{Binding SelectedStash}" DoubleTapped="OnStashDoubleTapped">
                                 <ListBox.ContextMenu>
@@ -294,9 +574,17 @@
                                 </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Reference}" FontSize="11" />
-                                            <TextBlock Text="{Binding Message}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding Message}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding Reference}" Classes="muted" FontSize="9" />
+                                                <TextBlock Text="{Binding Branch}" Classes="muted" FontSize="9"
+                                                           IsVisible="{Binding Branch, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" />
+                                                <TextBlock Text="{Binding Date, Converter={x:Static conv:RelativeTimeConverter.Instance}}" Classes="muted" FontSize="9" />
+                                                <Border Classes="badge warning" Padding="2,0" IsVisible="{Binding IsRedundant}">
+                                                    <TextBlock Text="redundant" FontSize="9" />
+                                                </Border>
+                                            </StackPanel>
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -337,9 +625,24 @@
                                 </ListBox.ContextMenu>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Name}" FontSize="11" />
+                                        <StackPanel Spacing="2">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <TextBlock Text="{Binding Name}" FontSize="11" />
+                                                <Border Classes="badge info" Padding="2,0">
+                                                    <TextBlock Text="remote" FontSize="9" />
+                                                </Border>
+                                                <Border Classes="badge warning" Padding="2,0"
+                                                        IsVisible="{Binding IsMerged, Converter={x:Static conv:BooleanNegationConverter.Instance}}">
+                                                    <TextBlock Text="unmerged" FontSize="9" />
+                                                </Border>
+                                            </StackPanel>
                                             <TextBlock Text="{Binding Subject}" Classes="muted" FontSize="10" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding CommitHash, Converter={x:Static conv:ShortHashConverter.Instance}}" Classes="muted" FontSize="9" />
+                                                <TextBlock Text="{Binding LastCommitDate, Converter={x:Static conv:RelativeTimeConverter.Instance}}" Classes="muted" FontSize="9" />
+                                                <TextBlock Text="{Binding CommitCount, StringFormat={}{0} commits}" Classes="muted" FontSize="9"
+                                                           IsVisible="{Binding CommitCount, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
+                                            </StackPanel>
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -361,6 +664,10 @@
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="◉" />
                                     <TextBlock Text="Commits" Classes="column-title" />
+                                    <Border Classes="badge info" Padding="2,0"
+                                            IsVisible="{Binding CurrentBranchName, Converter={x:Static conv:StringNotEmptyConverter.Instance}}">
+                                        <TextBlock Text="{Binding CurrentBranchName}" FontSize="9" />
+                                    </Border>
                                 </StackPanel>
                                 <TextBlock Grid.Column="1" Text="{Binding CommitActiveFilter}" IsVisible="{Binding CommitActiveFilter, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" Classes="active-filter-badge" />
                                 <ToggleButton Grid.Column="2" IsChecked="{Binding CommitFiltersOpen}" Content="🔎" Classes="filter-toggle" />
@@ -376,48 +683,73 @@
                                     <ComboBox ItemsSource="{Binding CommitSortOptions}" SelectedItem="{Binding CommitSort}" Width="130" />
                                 </StackPanel>
                             </StackPanel>
-                            <Border DockPanel.Dock="Top" IsVisible="{Binding HasWorkingChanges}" Margin="0,4,0,6" Classes="panel">
-                                <StackPanel Spacing="1">
+                            <Button DockPanel.Dock="Top" IsVisible="{Binding HasWorkingChanges}" Margin="0,4,0,6"
+                                    Classes="uncommitted-entry" Click="OnOpenStagingFromSidebarClicked">
+                                <StackPanel Spacing="2">
                                     <TextBlock Text="Uncommitted changes" FontSize="11" />
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <TextBlock Text="{Binding StagedFiles.Count, StringFormat=Staged: {0}}" Classes="muted" FontSize="10" />
                                         <TextBlock Text="{Binding UnstagedFiles.Count, StringFormat=Unstaged: {0}}" Classes="muted" FontSize="10" />
+                                        <TextBlock Text="{Binding TotalAdditions, StringFormat=+{0}}" FontSize="10" Foreground="{DynamicResource SuccessBrush}"
+                                                   IsVisible="{Binding TotalAdditions, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
+                                        <TextBlock Text="{Binding TotalDeletions, StringFormat=-{0}}" FontSize="10" Foreground="{DynamicResource ErrorBrush}"
+                                                   IsVisible="{Binding TotalDeletions, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
                                     </StackPanel>
                                 </StackPanel>
-                            </Border>
-                            <ListBox x:Name="CommitListBox" ItemsSource="{Binding FilteredCommits}" SelectedItem="{Binding SelectedCommit}">
-                                <ListBox.ContextMenu>
-                                    <ContextMenu>
-                                        <MenuItem Header="Checkout Commit" Click="OnCheckoutCommitClicked" />
-                                        <MenuItem Header="Reset (Soft)" Click="OnResetCommitSoftClicked" />
-                                        <MenuItem Header="Reset (Mixed)" Click="OnResetCommitMixedClicked" />
-                                        <MenuItem Header="Reset (Hard)" Click="OnResetCommitHardClicked" />
-                                        <MenuItem Header="Copy Commit Hash" Click="OnCopyCommitHashClicked" />
-                                    </ContextMenu>
-                                </ListBox.ContextMenu>
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Spacing="1">
-                                            <TextBlock Text="{Binding Subject}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <TextBlock Text="{Binding ShortHash}" Classes="muted" FontSize="10" />
-                                                <TextBlock Text="{Binding Author}" Classes="muted" FontSize="10" />
-                                                <TextBlock Text="{Binding Date, StringFormat={}{0:MMM dd}}" Classes="muted" FontSize="10" />
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                            <Button Content="Load more commits..." Click="OnLoadMoreCommitsClicked" 
-                                    Classes="btn btn-sm" HorizontalAlignment="Stretch" 
-                                    IsVisible="{Binding HasMoreCommits}"
-                                    IsEnabled="{Binding !IsLoadingMoreCommits}" />
-                            <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" 
-                                        IsVisible="{Binding IsLoadingMoreCommits}">
-                                <TextBlock Text="⟳" Classes="spinning" FontSize="12" />
-                                <TextBlock Text="Loading..." Classes="muted" FontSize="10" />
+                            </Button>
+                            <StackPanel DockPanel.Dock="Bottom" Spacing="4">
+                                <Button Content="Load more commits..." Click="OnLoadMoreCommitsClicked" 
+                                        Classes="btn btn-sm" HorizontalAlignment="Stretch" 
+                                        IsVisible="{Binding HasMoreCommits}"
+                                        IsEnabled="{Binding !IsLoadingMoreCommits}" />
+                                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" 
+                                            IsVisible="{Binding IsLoadingMoreCommits}">
+                                    <TextBlock Text="⟳" Classes="spinning" FontSize="12" />
+                                    <TextBlock Text="Loading..." Classes="muted" FontSize="10" />
+                                </StackPanel>
                             </StackPanel>
-                            <TextBlock Text="No commits" Classes="muted" FontSize="10" IsVisible="{Binding FilteredCommits.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                            <Grid>
+                                <ListBox x:Name="CommitListBox" ItemsSource="{Binding FilteredCommits}" SelectedItem="{Binding SelectedCommit}">
+                                    <ListBox.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Checkout Commit" Click="OnCheckoutCommitClicked" />
+                                            <MenuItem Header="Reset (Soft)" Click="OnResetCommitSoftClicked" />
+                                            <MenuItem Header="Reset (Mixed)" Click="OnResetCommitMixedClicked" />
+                                            <MenuItem Header="Reset (Hard)" Click="OnResetCommitHardClicked" />
+                                            <MenuItem Header="Copy Commit Hash" Click="OnCopyCommitHashClicked" />
+                                        </ContextMenu>
+                                    </ListBox.ContextMenu>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                        <StackPanel Spacing="2">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="{Binding Subject}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                                    <Border Classes="badge info" Padding="2,0" IsVisible="{Binding IsMerge}">
+                                                        <TextBlock Text="merge" FontSize="9" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="{Binding ShortHash}" Classes="muted" FontSize="9" />
+                                                    <TextBlock Text="{Binding Author}" Classes="muted" FontSize="9" />
+                                                    <TextBlock Text="{Binding Date, Converter={x:Static conv:RelativeTimeConverter.Instance}}" Classes="muted" FontSize="9" />
+                                                    <TextBlock Text="{Binding Additions, StringFormat=+{0}}" FontSize="9" Foreground="{DynamicResource SuccessBrush}"
+                                                               IsVisible="{Binding Additions, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
+                                                    <TextBlock Text="{Binding Deletions, StringFormat=-{0}}" FontSize="9" Foreground="{DynamicResource ErrorBrush}"
+                                                               IsVisible="{Binding Deletions, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
+                                                    <TextBlock Text="{Binding FilesChanged, StringFormat={}{0} files}" Classes="muted" FontSize="9"
+                                                               IsVisible="{Binding FilesChanged, Converter={x:Static conv:NullableIntToBoolConverter.Instance}}" />
+                                                </StackPanel>
+                                                <controls:PluginWidgetSlot Slot="commit-list-item"
+                                                                           ViewModel="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                           Context="{Binding}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock Text="No commits" Classes="muted" FontSize="10"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           IsVisible="{Binding FilteredCommits.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                            </Grid>
                         </DockPanel>
                     </Border>
 
@@ -430,6 +762,20 @@
                             MinWidth="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnMinWidthConverter.Instance}, ConverterParameter=radar-editor}">
                         <DockPanel LastChildFill="True">
                             <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="radar-editor" DragDelta="OnCanvasColumnResizeDragDelta" />
+                            <Border DockPanel.Dock="Top" Classes="panel-header">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="◇" FontSize="11" />
+                                        <TextBlock Text="Editor" Classes="column-title" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                        <Button Content="←" Click="OnEditorBackClicked" IsEnabled="{Binding CanNavigateEditorBack}"
+                                                Classes="btn btn-xs" ToolTip.Tip="Go back (⌘[)" />
+                                        <Button Content="→" Click="OnEditorForwardClicked" IsEnabled="{Binding CanNavigateEditorForward}"
+                                                Classes="btn btn-xs" ToolTip.Tip="Go forward (⌘])" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
                             <viz:EditorSlot />
                         </DockPanel>
                     </Border>
@@ -482,7 +828,7 @@
                                     <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="4">
                                         <Button Grid.Column="0" Content="≡" Classes="drag-handle" Tag="pull-requests"
                                                 PointerPressed="OnSidebarSectionDragStart" />
-                                        <TextBlock Grid.Column="1" Text="⬡" FontSize="11" />
+                                        <TextBlock Grid.Column="1" Text="⊕" FontSize="11" />
                                         <TextBlock Grid.Column="2" Text="Pull Requests" FontWeight="SemiBold" FontSize="11" />
                                         <TextBlock Grid.Column="3" Text="{Binding FilteredPullRequests.Count}" FontSize="10" />
                                         <ToggleButton Grid.Column="4" IsChecked="{Binding SidebarPullRequestsFilterOpen}" Content="🔎" Classes="filter-toggle" />
@@ -712,6 +1058,20 @@
                             Width="{Binding ActiveCanvas, Converter={x:Static conv:CanvasColumnWidthConverter.Instance}, ConverterParameter=focus-editor}">
                         <DockPanel LastChildFill="True">
                             <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWestEast" Tag="focus-editor" DragDelta="OnCanvasColumnResizeDragDelta" />
+                            <Border DockPanel.Dock="Top" Classes="panel-header">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="◇" FontSize="11" />
+                                        <TextBlock Text="Editor" Classes="column-title" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                        <Button Content="←" Click="OnEditorBackClicked" IsEnabled="{Binding CanNavigateEditorBack}"
+                                                Classes="btn btn-xs" ToolTip.Tip="Go back (⌘[)" />
+                                        <Button Content="→" Click="OnEditorForwardClicked" IsEnabled="{Binding CanNavigateEditorForward}"
+                                                Classes="btn btn-xs" ToolTip.Tip="Go forward (⌘])" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
                             <viz:EditorSlot />
                         </DockPanel>
                     </Border>
@@ -721,6 +1081,78 @@
                         <Border Classes="panel canvas-column" Padding="6">
                             <viz:VizSlot />
                         </Border>
+                    </Grid>
+                        </Grid>
+
+                        <Border Classes="plugin-app-container"
+                                IsVisible="{Binding ActivePluginApp, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Top" Classes="plugin-app-header">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding ActivePluginApp.Name}"
+                                                   FontWeight="SemiBold"
+                                                   FontSize="14"
+                                                   VerticalAlignment="Center" />
+                                        <ItemsControl Grid.Column="1"
+                                                      ItemsSource="{Binding ActivePluginNavigation}"
+                                                      HorizontalAlignment="Right"
+                                                      VerticalAlignment="Center">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" Spacing="4" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <ToggleButton Classes="plugin-app-nav-item"
+                                                                  IsChecked="{Binding IsActive}"
+                                                                  Click="OnPluginNavClicked"
+                                                                  Tag="{Binding}">
+                                                        <TextBlock Text="{Binding Label}" FontSize="12" />
+                                                    </ToggleButton>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Grid>
+                                </Border>
+                                <Border Classes="plugin-app-content">
+                                    <controls:PluginAppHost Plugin="{Binding ActivePluginApp}"
+                                                            ViewModel="{Binding}"
+                                                            ActiveNavItem="{Binding ActivePluginNavItemId}" />
+                                </Border>
+                            </DockPanel>
+                        </Border>
+
+                        <ItemsControl ItemsSource="{Binding OpenPluginPanels}" ZIndex="1400">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Classes="plugin-panel-overlay">
+                                        <Border Classes="plugin-panel"
+                                                Classes.size-small="{Binding Plugin.PanelSize, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=small}"
+                                                Classes.size-medium="{Binding Plugin.PanelSize, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=medium}"
+                                                Classes.size-large="{Binding Plugin.PanelSize, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=large}"
+                                                Classes.size-fullscreen="{Binding Plugin.PanelSize, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=fullscreen}"
+                                                Classes.position-right="{Binding Plugin.PanelPosition, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=right}"
+                                                Classes.position-bottom="{Binding Plugin.PanelPosition, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=bottom}"
+                                                Classes.position-center="{Binding Plugin.PanelPosition, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=center}">
+                                            <StackPanel Spacing="8">
+                                                <DockPanel>
+                                                    <TextBlock Text="{Binding Plugin.PanelTitle}" FontWeight="SemiBold" FontSize="12" />
+                                                    <Button DockPanel.Dock="Right" Content="×" Tag="{Binding InstanceId}"
+                                                            Click="OnClosePluginPanelInstanceClicked" Classes="btn btn-xs" />
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding Plugin.Description}" Classes="muted" FontSize="10" TextWrapping="Wrap" />
+                                                <Border Classes="plugin-panel-content">
+                                                    <controls:PluginPanelHost Panel="{Binding}"
+                                                                              ViewModel="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
                     </Grid>
                 </Grid>
             </Border>
@@ -752,6 +1184,401 @@
                     <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
                         <Button Content="Cancel" Click="OnCancelNewWorktreeDialogClicked" Classes="btn btn-sm" />
                         <Button Content="Create" Click="OnCreateNewWorktreeDialogClicked" Classes="btn btn-sm primary" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <Border Classes="plugin-settings-overlay" IsVisible="{Binding PluginSettingsOpen}" ZIndex="1800">
+            <Grid>
+                <Border Classes="plugin-settings-panel">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Top" Classes="plugin-settings-header">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Button Click="OnBackPluginSettingsClicked" Classes="plugin-settings-back"
+                                            IsVisible="{Binding SelectedPlugin, Converter={x:Static conv:ObjectNotNullConverter.Instance}}"
+                                            ToolTip.Tip="Back to plugin list">
+                                        <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                            <Path Data="m15 18-6-6 6-6"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  StrokeThickness="2"
+                                                  StrokeLineCap="Round"
+                                                  Fill="Transparent" />
+                                        </Viewbox>
+                                    </Button>
+                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <TextBlock Text="Settings /" Classes="plugin-settings-prefix"
+                                                   IsVisible="{Binding SelectedPlugin, Converter={x:Static conv:ObjectNotNullConverter.Instance}}" />
+                                        <TextBlock Text="{Binding SelectedPlugin.Name}" FontWeight="SemiBold" FontSize="14"
+                                                   IsVisible="{Binding SelectedPlugin, Converter={x:Static conv:ObjectNotNullConverter.Instance}}" />
+                                        <TextBlock Text="Plugin Manager" FontWeight="SemiBold" FontSize="14"
+                                                   IsVisible="{Binding SelectedPlugin, Converter={x:Static conv:ObjectNullConverter.Instance}}" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Button Click="OnOpenPluginInstallDialogClicked" Classes="plugin-install-button"
+                                            IsVisible="{Binding SelectedPlugin, Converter={x:Static conv:ObjectNullConverter.Instance}}"
+                                            IsEnabled="{Binding PluginInstallBusy, Converter={x:Static conv:BooleanNegationConverter.Instance}}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                                <Path Data="M5 12h14 M12 5v14"
+                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                      StrokeThickness="2"
+                                                      StrokeLineCap="Round"
+                                                      Fill="Transparent" />
+                                            </Viewbox>
+                                            <TextBlock Text="Install Plugin" FontWeight="Medium" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Click="OnClosePluginSettingsClicked" Classes="plugin-settings-close" ToolTip.Tip="Close">
+                                        <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                            <Path Data="M18 6 6 18 M6 6 18 18"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  StrokeThickness="2"
+                                                  StrokeLineCap="Round"
+                                                  Fill="Transparent" />
+                                        </Viewbox>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border Classes="plugin-settings-content">
+                            <Grid>
+                            <StackPanel Spacing="8" IsVisible="{Binding SelectedPlugin, Converter={x:Static conv:ObjectNullConverter.Instance}}">
+                                <Border Classes="plugin-settings-tabs">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Tag="All" Click="OnPluginFilterClicked" Classes="plugin-settings-tab"
+                                                Classes.active="{Binding PluginFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=All}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Viewbox Width="14" Height="14" Stretch="Uniform" Tag="puzzle">
+                                                    <Path Data="{Binding Tag, RelativeSource={RelativeSource AncestorType=Viewbox}, Converter={x:Static conv:PluginIconConverter.Instance}}"
+                                                          Classes="plugin-icon"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                </Viewbox>
+                                                <TextBlock Text="All Plugins" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Tag="Apps" Click="OnPluginFilterClicked" Classes="plugin-settings-tab"
+                                                Classes.active="{Binding PluginFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Apps}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Viewbox Width="14" Height="14" Stretch="Uniform" Tag="layers">
+                                                    <Path Data="{Binding Tag, RelativeSource={RelativeSource AncestorType=Viewbox}, Converter={x:Static conv:PluginIconConverter.Instance}}"
+                                                          Classes="plugin-icon"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                </Viewbox>
+                                                <TextBlock Text="Apps" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Tag="Panels" Click="OnPluginFilterClicked" Classes="plugin-settings-tab"
+                                                Classes.active="{Binding PluginFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Panels}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Viewbox Width="14" Height="14" Stretch="Uniform" Tag="terminal">
+                                                    <Path Data="{Binding Tag, RelativeSource={RelativeSource AncestorType=Viewbox}, Converter={x:Static conv:PluginIconConverter.Instance}}"
+                                                          Classes="plugin-icon"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                </Viewbox>
+                                                <TextBlock Text="Panels" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Tag="Widgets" Click="OnPluginFilterClicked" Classes="plugin-settings-tab"
+                                                Classes.active="{Binding PluginFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Widgets}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Viewbox Width="14" Height="14" Stretch="Uniform" Tag="bot">
+                                                    <Path Data="{Binding Tag, RelativeSource={RelativeSource AncestorType=Viewbox}, Converter={x:Static conv:PluginIconConverter.Instance}}"
+                                                          Classes="plugin-icon"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                </Viewbox>
+                                                <TextBlock Text="Widgets" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Tag="Services" Click="OnPluginFilterClicked" Classes="plugin-settings-tab"
+                                                Classes.active="{Binding PluginFilter, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=Services}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Viewbox Width="14" Height="14" Stretch="Uniform" Tag="settings">
+                                                    <Path Data="{Binding Tag, RelativeSource={RelativeSource AncestorType=Viewbox}, Converter={x:Static conv:PluginIconConverter.Instance}}"
+                                                          Classes="plugin-icon"
+                                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                </Viewbox>
+                                                <TextBlock Text="Services" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+                                <TextBox Text="{Binding PluginSearch}" Watermark="Search plugins..." />
+                                <TextBlock Text="{Binding PluginActiveFilter}" Classes="active-filter-badge"
+                                           IsVisible="{Binding PluginActiveFilter, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" />
+                                <ItemsControl ItemsSource="{Binding FilteredPlugins}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Spacing="12" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Classes="plugin-card">
+                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                                    <Border Classes="plugin-card-icon" Tag="puzzle">
+                                                        <Viewbox Width="20" Height="20" Stretch="Uniform">
+                                                            <Path Data="{Binding Tag, RelativeSource={RelativeSource AncestorType=Border}, Converter={x:Static conv:PluginIconConverter.Instance}}"
+                                                                  Classes="plugin-icon">
+                                                                <Path.Stroke>
+                                                                    <MultiBinding Converter="{x:Static conv:PluginTypeEnabledToBrushConverter.Instance}">
+                                                                        <Binding Path="Type" />
+                                                                        <Binding Path="IsEnabled" />
+                                                                    </MultiBinding>
+                                                                </Path.Stroke>
+                                                            </Path>
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="6" Classes="plugin-card-content">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Classes="plugin-card-header">
+                                                            <TextBlock Text="{Binding Name}" Classes="plugin-card-name" />
+                                                            <Border Grid.Column="1" Classes="plugin-card-version">
+                                                                <TextBlock Text="{Binding Version, StringFormat=v{0}}" />
+                                                            </Border>
+                                                        </Grid>
+                                                        <TextBlock Text="{Binding Description}" Classes="plugin-card-description" TextWrapping="Wrap" />
+                                                        <StackPanel Orientation="Horizontal" Spacing="12" Classes="plugin-card-meta">
+                                                            <Border Classes="plugin-card-type"
+                                                                    BorderBrush="{Binding Type, Converter={x:Static conv:PluginTypeToBrushConverter.Instance}}">
+                                                                <TextBlock Text="{Binding TypeLabel}" />
+                                                            </Border>
+                                                            <TextBlock Text="{Binding Author, StringFormat=by {0}}"
+                                                                       IsVisible="{Binding Author, Converter={x:Static conv:StringNotEmptyConverter.Instance}}"
+                                                                       Classes="plugin-card-meta-text" />
+                                                            <TextBlock Text="{Binding SettingsCount, StringFormat={}{0} settings}"
+                                                                       IsVisible="{Binding SettingsCount, Converter={x:Static conv:CountGreaterThanZeroConverter.Instance}}"
+                                                                       Classes="plugin-card-meta-text" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Classes="plugin-card-actions">
+                                                        <Button Click="OnConfigurePluginClicked" Tag="{Binding}" Classes="plugin-card-config-button"
+                                                                IsVisible="{Binding SettingsCount, Converter={x:Static conv:CountGreaterThanZeroConverter.Instance}}"
+                                                                ToolTip.Tip="Configure plugin settings">
+                                                            <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                                                <Path Data="M10 5H3 M12 19H3 M14 3v4 M16 17v4 M21 12h-9 M21 19h-5 M21 5h-7 M8 10v4 M8 12H3"
+                                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                      StrokeThickness="2"
+                                                                      StrokeLineCap="Round"
+                                                                      Fill="Transparent" />
+                                                            </Viewbox>
+                                                        </Button>
+                                                        <Button Click="OnUninstallPluginClicked" Tag="{Binding}" Classes="plugin-card-uninstall-button"
+                                                                IsVisible="{Binding IsRemovable}"
+                                                                ToolTip.Tip="Uninstall plugin">
+                                                            <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                                                <Path Data="M10 11v6 M14 11v6 M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6 M3 6h18 M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
+                                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                      StrokeThickness="2"
+                                                                      StrokeLineCap="Round"
+                                                                      Fill="Transparent" />
+                                                            </Viewbox>
+                                                        </Button>
+                                                        <ToggleSwitch IsChecked="{Binding IsEnabled}" Tag="{Binding}" Classes="plugin-toggle"
+                                                                      Checked="OnPluginEnabled" Unchecked="OnPluginDisabled" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="No plugins found." Classes="muted" FontSize="10"
+                                           IsVisible="{Binding FilteredPlugins.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                            </StackPanel>
+                            <ScrollViewer IsVisible="{Binding SelectedPlugin, Converter={x:Static conv:ObjectNotNullConverter.Instance}}">
+                                <StackPanel Spacing="10" Margin="0,0,8,0">
+                                    <TextBlock Text="{Binding SelectedPlugin.Description}" FontSize="11" TextWrapping="Wrap" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Border Background="{Binding SelectedPlugin.Type, Converter={x:Static conv:PluginTypeToBrushConverter.Instance}}" Classes="plugin-type-badge">
+                                            <TextBlock Text="{Binding SelectedPlugin.TypeLabel}" FontSize="9" />
+                                        </Border>
+                                        <TextBlock Text="{Binding SelectedPlugin.Version, StringFormat=v{0}}" Classes="muted" FontSize="9" />
+                                        <TextBlock Text="{Binding SelectedPlugin.Author}" Classes="muted" FontSize="9"
+                                                   IsVisible="{Binding SelectedPlugin.Author, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" />
+                                        <Border Classes="badge info">
+                                            <TextBlock Text="{Binding SelectedPlugin.InstallSourceLabel}" FontSize="8" />
+                                        </Border>
+                                        <Button Content="Uninstall" Click="OnUninstallPluginClicked" Tag="{Binding SelectedPlugin}" Classes="btn btn-xs"
+                                                IsVisible="{Binding SelectedPlugin.IsRemovable}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <ToggleSwitch IsChecked="{Binding SelectedPlugin.IsEnabled}" Tag="{Binding SelectedPlugin}"
+                                                      Checked="OnPluginEnabled" Unchecked="OnPluginDisabled" />
+                                        <TextBlock Text="Enabled" FontSize="10" VerticalAlignment="Center" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                        <TextBlock Text="{Binding PluginConfigStatus}" Classes="plugin-config-status"
+                                                   Classes.error="{Binding PluginConfigStatusIsError}"
+                                                   IsVisible="{Binding PluginConfigStatus, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" />
+                                        <Button Content="Reset" Click="OnResetPluginConfigClicked" Classes="btn btn-xs"
+                                                IsEnabled="{Binding PluginConfigCanReset}" />
+                                        <Button Content="Save" Click="OnSavePluginConfigClicked" Classes="btn btn-xs primary"
+                                                IsEnabled="{Binding PluginConfigCanSave}" />
+                                    </StackPanel>
+
+                                    <TextBlock Text="Permissions" FontWeight="SemiBold" FontSize="11" />
+                                    <ItemsControl ItemsSource="{Binding SelectedPluginPermissions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Classes="plugin-permission-card">
+                                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                        <CheckBox IsChecked="{Binding IsGranted}" VerticalAlignment="Top" />
+                                                        <StackPanel Grid.Column="1" Spacing="2">
+                                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="10" />
+                                                            <TextBlock Text="{Binding Description}" FontSize="9" Classes="muted" TextWrapping="Wrap" />
+                                                            <Border Classes="badge"
+                                                                    Classes.success="{Binding Risk, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=low}"
+                                                                    Classes.warning="{Binding Risk, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=medium}"
+                                                                    Classes.error="{Binding Risk, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=high}">
+                                                                <TextBlock Text="{Binding Risk}" FontSize="8" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="No permissions requested." Classes="muted" FontSize="10"
+                                               IsVisible="{Binding SelectedPluginPermissions.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+
+                                    <TextBlock Text="Settings" FontWeight="SemiBold" FontSize="11" />
+                                    <ItemsControl ItemsSource="{Binding SelectedPluginSettings}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Classes="panel plugin-setting-card" Padding="6" Margin="0,0,0,4">
+                                                    <StackPanel Spacing="4">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                            <TextBlock Text="{Binding Label}" FontSize="10" FontWeight="SemiBold" />
+                                                            <TextBlock Text="*" FontSize="10" Foreground="{DynamicResource ErrorBrush}"
+                                                                       IsVisible="{Binding Required}" />
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding Description}" FontSize="9" Classes="muted" TextWrapping="Wrap"
+                                                                   IsVisible="{Binding HasDescription}" />
+
+                                                        <StackPanel IsVisible="{Binding IsTextInput}">
+                                                            <TextBox Text="{Binding TextValue}" FontSize="10" Watermark="{Binding Watermark}" />
+                                                        </StackPanel>
+                                                        <StackPanel IsVisible="{Binding IsNumberInput}">
+                                                            <TextBox Text="{Binding NumberText}" FontSize="10" Watermark="{Binding Watermark}" />
+                                                        </StackPanel>
+                                                        <StackPanel IsVisible="{Binding IsBooleanInput}">
+                                                            <ToggleSwitch IsChecked="{Binding BoolValue}" />
+                                                        </StackPanel>
+                                                        <StackPanel IsVisible="{Binding IsSelectInput}">
+                                                            <ComboBox ItemsSource="{Binding Options}"
+                                                                      SelectedItem="{Binding SelectedOptionItem}"
+                                                                      Width="220" FontSize="10">
+                                                                <ComboBox.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <TextBlock Text="{Binding Label}" />
+                                                                    </DataTemplate>
+                                                                </ComboBox.ItemTemplate>
+                                                            </ComboBox>
+                                                        </StackPanel>
+                                                        <StackPanel IsVisible="{Binding IsMultiSelectInput}">
+                                                            <ItemsControl ItemsSource="{Binding MultiSelectOptions}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected}" FontSize="9" />
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding DefaultValue, StringFormat=Default: {0}}" FontSize="9" Classes="muted"
+                                                                   IsVisible="{Binding HasDefault}" />
+                                                        <TextBlock Text="{Binding Error}" FontSize="9" Foreground="{DynamicResource ErrorBrush}"
+                                                                   TextWrapping="Wrap"
+                                                                   IsVisible="{Binding Error, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="No settings available." Classes="muted" FontSize="10"
+                                               IsVisible="{Binding SelectedPluginSettings.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+
+                                    <TextBlock Text="Commands" FontWeight="SemiBold" FontSize="11" />
+                                    <ItemsControl ItemsSource="{Binding SelectedPlugin.Commands}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Spacing="2">
+                                                    <TextBlock Text="{Binding Name}" FontSize="10" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding Description}" FontSize="9" Classes="muted" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding Shortcut}" FontSize="9" Classes="muted"
+                                                               IsVisible="{Binding Shortcut, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="No commands registered." Classes="muted" FontSize="10"
+                                               IsVisible="{Binding SelectedPlugin.CommandsCount, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+                                </StackPanel>
+                            </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </DockPanel>
+                </Border>
+
+                <Border Classes="plugin-install-overlay" IsVisible="{Binding PluginInstallDialogOpen}">
+                    <Border Classes="plugin-install-dialog">
+                        <StackPanel Spacing="8">
+                            <DockPanel>
+                                <TextBlock Text="Install Plugin" FontWeight="SemiBold" FontSize="12" />
+                                <Button DockPanel.Dock="Right" Content="×" Click="OnClosePluginInstallDialogClicked" Classes="btn btn-xs" />
+                            </DockPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Content="GitHub" Tag="github" Click="OnPluginInstallSourceClicked" Classes="plugin-install-tab"
+                                        Classes.active="{Binding PluginInstallSource, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=github}" />
+                                <Button Content="URL" Tag="url" Click="OnPluginInstallSourceClicked" Classes="plugin-install-tab"
+                                        Classes.active="{Binding PluginInstallSource, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=url}" />
+                                <Button Content="NPM" Tag="npm" Click="OnPluginInstallSourceClicked" Classes="plugin-install-tab"
+                                        Classes.active="{Binding PluginInstallSource, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=npm}" />
+                            </StackPanel>
+                            <TextBox Text="{Binding PluginInstallInput}" Watermark="Paste repository or package name" />
+                            <TextBlock Text="{Binding PluginInstallError}" Classes="muted" Foreground="{DynamicResource ErrorBrush}"
+                                       IsVisible="{Binding PluginInstallError, Converter={x:Static conv:StringNotEmptyConverter.Instance}}" />
+                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                <Button Content="Cancel" Click="OnClosePluginInstallDialogClicked" Classes="btn btn-sm" />
+                                <Button Content="Install" Click="OnInstallPluginClicked" Classes="btn btn-sm primary"
+                                        IsEnabled="{Binding PluginInstallBusy, Converter={x:Static conv:BooleanNegationConverter.Instance}}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Border>
+            </Grid>
+        </Border>
+
+        <Border Classes="dialog-backdrop" IsVisible="{Binding PluginPermissionDialogOpen}" ZIndex="1900">
+            <Border Classes="dialog-card plugin-permission-dialog">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Allow Permissions" FontWeight="SemiBold" FontSize="12" />
+                    <TextBlock Text="{Binding PendingPermissionPlugin.Name}" FontSize="11" Classes="muted" />
+                    <ItemsControl ItemsSource="{Binding PendingPluginPermissions}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Classes="plugin-permission-item">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                        <CheckBox IsChecked="{Binding IsGranted}" VerticalAlignment="Top" />
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="10" />
+                                            <TextBlock Text="{Binding Description}" FontSize="9" Classes="muted" TextWrapping="Wrap" />
+                                            <Border Classes="badge"
+                                                    Classes.success="{Binding Risk, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=low}"
+                                                    Classes.warning="{Binding Risk, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=medium}"
+                                                    Classes.error="{Binding Risk, Converter={x:Static conv:StringEqualsConverter.Instance}, ConverterParameter=high}">
+                                                <TextBlock Text="{Binding Risk}" FontSize="8" />
+                                            </Border>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                        <Button Content="Cancel" Click="OnCancelPluginPermissionsClicked" Classes="btn btn-sm" />
+                        <Button Content="Allow" Click="OnApprovePluginPermissionsClicked" Classes="btn btn-sm primary" />
                     </StackPanel>
                 </StackPanel>
             </Border>

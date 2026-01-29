@@ -1,0 +1,93 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:Ledger.App.Converters"
+             x:CompileBindings="False"
+             x:Class="Ledger.App.Views.Plugins.TeamDashboardAppView">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Classes="plugin-app-header">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="Team Dashboard" FontWeight="SemiBold" FontSize="14" />
+          <TextBlock Text="{Binding ViewModel.RepoPath}" Classes="muted" FontSize="10"
+                     TextTrimming="CharacterEllipsis" MaxWidth="220" />
+        </StackPanel>
+        <Button DockPanel.Dock="Right" Content="Refresh" Classes="btn btn-xs" Click="OnRefreshClicked" />
+      </DockPanel>
+    </Border>
+
+    <ScrollViewer>
+      <StackPanel Spacing="8" Margin="8">
+        <TextBlock Text="No repository selected." Classes="muted" FontSize="10"
+                   IsVisible="{Binding ViewModel.RepoPath, Converter={x:Static conv:StringEmptyConverter.Instance}}" />
+
+        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+          <Border Grid.Column="0" Classes="panel plugin-metric-card" Padding="8">
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding ViewModel.Commits.Count}" FontSize="16" FontWeight="SemiBold" />
+              <TextBlock Text="Commits" Classes="muted" FontSize="9" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="1" Classes="panel plugin-metric-card" Padding="8">
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding ViewModel.PullRequests.Count}" FontSize="16" FontWeight="SemiBold" />
+              <TextBlock Text="Pull Requests" Classes="muted" FontSize="9" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="2" Classes="panel plugin-metric-card" Padding="8">
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding ViewModel.Branches.Count}" FontSize="16" FontWeight="SemiBold" />
+              <TextBlock Text="Branches" Classes="muted" FontSize="9" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="3" Classes="panel plugin-metric-card" Padding="8">
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding ViewModel.ContributorSummaries.Count}" FontSize="16" FontWeight="SemiBold" />
+              <TextBlock Text="Contributors" Classes="muted" FontSize="9" />
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+          <Border Grid.Column="0" Classes="panel" Padding="8">
+            <StackPanel Spacing="6">
+              <TextBlock Text="Top Contributors" FontWeight="SemiBold" FontSize="11" />
+              <ItemsControl ItemsSource="{Binding ViewModel.ContributorSummaries}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding Name}" FontSize="10" />
+                      <TextBlock Text="{Binding CommitCount, StringFormat={}{0} commits}" Classes="muted" FontSize="9" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="No contributor data." Classes="muted" FontSize="9"
+                         IsVisible="{Binding ViewModel.ContributorSummaries.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="1" Classes="panel" Padding="8">
+            <StackPanel Spacing="6">
+              <TextBlock Text="Open Pull Requests" FontWeight="SemiBold" FontSize="11" />
+              <ItemsControl ItemsSource="{Binding ViewModel.PullRequests}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{Binding Title}" FontSize="10" TextTrimming="CharacterEllipsis" />
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="{Binding Author}" Classes="muted" FontSize="9" />
+                        <TextBlock Text="{Binding UpdatedAt, Converter={x:Static conv:RelativeTimeConverter.Instance}}" Classes="muted" FontSize="9" />
+                      </StackPanel>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="No pull requests." Classes="muted" FontSize="9"
+                         IsVisible="{Binding ViewModel.PullRequests.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+            </StackPanel>
+          </Border>
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

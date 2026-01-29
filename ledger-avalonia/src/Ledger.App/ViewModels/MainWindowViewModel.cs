@@ -1,10 +1,15 @@
 ﻿using Avalonia;
 using Avalonia.Platform.Storage;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Ledger.App.Services;
+using Ledger.AI;
 using Ledger.Core;
-using Ledger.Services;
+using Ledger.Git;
+using Ledger.GitHub;
+using Ledger.Insights;
+using Ledger.Plugins;
+using Ledger.Preview;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -25,13 +30,23 @@ public partial class MainWindowViewModel : ViewModelBase
     private readonly GitWriteService _gitWriteService;
     private readonly GhService _ghService;
     private readonly AnalyticsService _analyticsService;
+    private readonly MailmapService _mailmapService;
     private readonly ErdParserService _erdParserService;
     private readonly PreviewService _previewService;
+    private readonly AiService _aiService;
+    private readonly ThemeService _themeService;
     private readonly PluginHost _pluginHost;
+    private readonly PluginRegistryService _pluginRegistryService;
     private readonly ILogger<MainWindowViewModel> _logger;
+    private readonly Dictionary<string, HashSet<PluginPermission>> _pluginGrantedPermissions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Dictionary<string, string>> _pluginSettingValues = new(StringComparer.OrdinalIgnoreCase);
+    private AiSettings _aiSettings = AiSettingsDefaults.Create();
 
     [ObservableProperty]
     private string? _repoPath;
+
+    [ObservableProperty]
+    private string? _switchingRepoPath;
 
     [ObservableProperty]
     private string? _selectedRecentRepo;
@@ -47,6 +62,96 @@ public partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _pluginEmptyMessage = "";
+
+    [ObservableProperty]
+    private PluginSettingsEntry? _selectedPlugin;
+
+    [ObservableProperty]
+    private PluginSettingsEntry? _activePluginApp;
+
+    [ObservableProperty]
+    private string? _activePluginAppId;
+
+    [ObservableProperty]
+    private string? _activePluginNavItemId;
+
+    [ObservableProperty]
+    private bool _pluginSettingsOpen;
+
+    [ObservableProperty]
+    private PluginFilterOption _pluginFilter = PluginFilterOption.All;
+
+    [ObservableProperty]
+    private string _pluginSearch = string.Empty;
+
+    [ObservableProperty]
+    private string _pluginActiveFilter = string.Empty;
+
+    [ObservableProperty]
+    private bool _pluginInstallDialogOpen;
+
+    [ObservableProperty]
+    private string _pluginInstallSource = "github";
+
+    [ObservableProperty]
+    private string _pluginInstallInput = string.Empty;
+
+    [ObservableProperty]
+    private string _pluginInstallError = string.Empty;
+
+    [ObservableProperty]
+    private bool _pluginInstallBusy;
+
+    [ObservableProperty]
+    private bool _pluginPermissionDialogOpen;
+
+    [ObservableProperty]
+    private PluginSettingsEntry? _pendingPermissionPlugin;
+
+    [ObservableProperty]
+    private bool _pluginConfigHasChanges;
+
+    [ObservableProperty]
+    private bool _pluginConfigHasErrors;
+
+    [ObservableProperty]
+    private bool _pluginConfigSaving;
+
+    [ObservableProperty]
+    private string _pluginConfigStatus = string.Empty;
+
+    [ObservableProperty]
+    private bool _pluginConfigStatusIsError;
+
+    [ObservableProperty]
+    private bool _aiSaving;
+
+    [ObservableProperty]
+    private bool _aiUsageExpanded;
+
+    [ObservableProperty]
+    private AiUsageStats? _aiUsageStats;
+
+    [ObservableProperty]
+    private string _aiUsageCostDisplay = "$0.0000";
+
+    [ObservableProperty]
+    private bool _aiUsageHasHistory;
+
+    [ObservableProperty]
+    private bool _aiEncryptionWarningVisible;
+
+    [ObservableProperty]
+    private bool _aiEncryptionInfoVisible;
+
+    [ObservableProperty]
+    private string _aiEncryptionSummary = string.Empty;
+
+    [ObservableProperty]
+    private string _aiEncryptionDetail = string.Empty;
+
+    [ObservableProperty]
+    private bool _aiHasConfiguredProviders;
 
     [ObservableProperty]
     private string _statusMessage = "Select a repository to begin.";
@@ -97,6 +202,12 @@ public partial class MainWindowViewModel : ViewModelBase
     private bool _pullRequestFiltersOpen;
 
     [ObservableProperty]
+    private PullRequestFilterOption _pullRequestFilter = PullRequestFilterOption.OpenNotDraft;
+
+    [ObservableProperty]
+    private PullRequestSortOption _pullRequestSort = PullRequestSortOption.Updated;
+
+    [ObservableProperty]
     private bool _sidebarPullRequestsExpanded = true;
 
     [ObservableProperty]
@@ -140,6 +251,9 @@ public partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _stashSearch = string.Empty;
+
+    [ObservableProperty]
+    private StashFilterOption _stashFilter = StashFilterOption.All;
 
     [ObservableProperty]
     private StashSortOption _stashSort = StashSortOption.Date;
@@ -187,7 +301,26 @@ public partial class MainWindowViewModel : ViewModelBase
         SidebarStashesExpanded &&
         SidebarReposExpanded;
 
+    public bool IsPluginAppActive => ActivePluginApp is not null;
+    public bool ShowMainCanvas => ActivePluginApp is null;
+    public bool ShowEmptyState => ActivePluginApp is null && RepoPath is null;
+
     public string SidebarExpandAllText => SidebarAllExpanded ? "Collapse all" : "Expand all";
+
+    public bool HasMultipleOpenRepos => OpenRepos.Count > 1;
+
+    public bool IsSettingsActive =>
+        string.Equals(ActiveCanvasId, "focus", StringComparison.OrdinalIgnoreCase) &&
+        FocusEditorTabIndex == SettingsTabIndex;
+
+    public bool IsSwitchingRepo => !string.IsNullOrWhiteSpace(SwitchingRepoPath);
+
+    public bool IsRefreshSpinning => IsLoading || IsSwitchingRepo;
+
+    public bool CanRefresh => !IsLoading && !IsSwitchingRepo;
+
+    public string RefreshButtonLabel =>
+        IsLoading ? "Loading" : IsSwitchingRepo ? "Switching" : "Refresh";
 
     [ObservableProperty]
     private CommitFilterOption _commitFilter = CommitFilterOption.All;
@@ -241,6 +374,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private const double DefaultRefsWidth = 160;
     private const double DefaultMessageWidth = 360;
     private const double DefaultMetaWidth = 220;
+    private const string RepoManagerPluginId = "ledger.repo-manager";
 
     public const int ChangesTabIndex = 0;
     public const int BranchesTabIndex = 1;
@@ -325,14 +459,43 @@ public partial class MainWindowViewModel : ViewModelBase
     public ObservableCollection<RepoEntry> OpenRepos { get; } = new();
     public ObservableCollection<RepoEntry> SiblingRepos { get; } = new();
     public ObservableCollection<PluginSettingsEntry> Plugins { get; } = new();
+    public ObservableCollection<PluginSettingsEntry> FilteredPlugins { get; } = new();
+    public ObservableCollection<PluginSettingsEntry> AppPlugins { get; } = new();
+    public ObservableCollection<PluginPanelInstance> OpenPluginPanels { get; } = new();
+    public ObservableCollection<PluginPermissionEntry> PendingPluginPermissions { get; } = new();
+    public ObservableCollection<PluginSettingEntry> SelectedPluginSettings { get; } = new();
+    public ObservableCollection<PluginPermissionEntry> SelectedPluginPermissions { get; } = new();
+    public ObservableCollection<PluginNavItemEntry> ActivePluginNavigation { get; } = new();
+    public ObservableCollection<AiProviderEntry> AiProviders { get; } = new();
     public ObservableCollection<ToastMessage> Toasts { get; } = new();
 
     public IReadOnlyList<string> CanvasSlotTypes { get; } = new[] { "list", "editor", "viz" };
-    public IReadOnlyList<string> ThemeOptions { get; } = new[] { "System", "Light", "Dark" };
+    public IReadOnlyList<string> PluginInstallSources { get; } = new[] { "github", "url", "npm" };
+    public IReadOnlyList<PluginFilterOption> PluginFilterOptions { get; } = Enum.GetValues<PluginFilterOption>();
+    public IReadOnlyList<string> ThemeOptions { get; } = new[]
+    {
+        "System",
+        "Light",
+        "Dark",
+        "Claude Desktop",
+        "Claude Desktop Dark",
+        "ChatGPT",
+        "Conductor",
+        "OpenCode",
+        "Cursor",
+        "Dark+ (Default)",
+        "Light+ (Default)",
+        "One Dark Pro",
+        "Dracula",
+        "GitHub Dark",
+        "Night Owl",
+        "Monokai Pro"
+    };
 
     public ObservableCollection<string> VizChartOptions { get; } = new()
     {
         "Git Graph",
+        "Timeline",
         "Contributors",
         "Tech Tree",
         "ERD"
@@ -487,6 +650,9 @@ public partial class MainWindowViewModel : ViewModelBase
     private string _stashDiffText = string.Empty;
 
     [ObservableProperty]
+    private bool _isLoadingStashDiff;
+
+    [ObservableProperty]
     private string _stashTargetBranch = string.Empty;
 
     public ObservableCollection<PullRequestInfo> PullRequests { get; } = new();
@@ -577,7 +743,25 @@ public partial class MainWindowViewModel : ViewModelBase
     public ObservableCollection<RepoEntry> FilteredSiblingRepos { get; } = new();
 
     public ObservableCollection<ContributorStat> Contributors { get; } = new();
+    public ObservableCollection<ContributorSummary> ContributorSummaries { get; } = new();
     public ObservableCollection<MergeCommitInfo> MergeCommits { get; } = new();
+
+    public ObservableCollection<AuthorIdentity> MailmapIdentities { get; } = new();
+    public ObservableCollection<MailmapEntry> MailmapEntries { get; } = new();
+    public ObservableCollection<MailmapSuggestion> MailmapSuggestions { get; } = new();
+
+    [ObservableProperty]
+    private AuthorIdentity? _selectedMailmapCanonical;
+
+    [ObservableProperty]
+    private AuthorIdentity? _selectedMailmapAlias;
+
+    [ObservableProperty]
+    private string _mailmapStatus = string.Empty;
+
+    public int MailmapIdentityCount => MailmapIdentities.Count;
+    public int MailmapEntryCount => MailmapEntries.Count;
+    public int MailmapSuggestionCount => MailmapSuggestions.Count;
 
     [ObservableProperty]
     private string _branchCommitSearch = string.Empty;
@@ -595,6 +779,9 @@ public partial class MainWindowViewModel : ViewModelBase
     private bool _hasBranchDiff;
 
     [ObservableProperty]
+    private int _branchDiffConflictCount;
+
+    [ObservableProperty]
     private string _branchErrorMessage = string.Empty;
 
     [ObservableProperty]
@@ -609,6 +796,9 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private string _erdSummary = "No ERD loaded.";
 
+    [ObservableProperty]
+    private ErdSchema? _erdSchema;
+
     public ObservableCollection<PreviewProviderInfo> PreviewProviders { get; } = new();
 
     [ObservableProperty]
@@ -620,9 +810,19 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private string _previewUrl = "";
 
+    public bool HasPreviewProvider => PreviewProviders.Any(p => p.IsAvailable);
+
+    public PreviewProviderInfo? BestPreviewProvider =>
+        PreviewProviders.FirstOrDefault(p => p.IsAvailable) ?? PreviewProviders.FirstOrDefault();
+
+    public string PreviewProviderHint => BuildPreviewProviderHint();
+
     public IReadOnlyList<BranchFilterOption> BranchFilterOptions { get; } = Enum.GetValues<BranchFilterOption>();
     public IReadOnlyList<BranchSortOption> BranchSortOptions { get; } = Enum.GetValues<BranchSortOption>();
+    public IReadOnlyList<PullRequestFilterOption> PullRequestFilterOptions { get; } = Enum.GetValues<PullRequestFilterOption>();
+    public IReadOnlyList<PullRequestSortOption> PullRequestSortOptions { get; } = Enum.GetValues<PullRequestSortOption>();
     public IReadOnlyList<WorktreeSortOption> WorktreeSortOptions { get; } = Enum.GetValues<WorktreeSortOption>();
+    public IReadOnlyList<StashFilterOption> StashFilterOptions { get; } = Enum.GetValues<StashFilterOption>();
     public IReadOnlyList<StashSortOption> StashSortOptions { get; } = Enum.GetValues<StashSortOption>();
     public IReadOnlyList<CommitFilterOption> CommitFilterOptions { get; } = Enum.GetValues<CommitFilterOption>();
     public IReadOnlyList<CommitSortOption> CommitSortOptions { get; } = Enum.GetValues<CommitSortOption>();
@@ -641,9 +841,13 @@ public partial class MainWindowViewModel : ViewModelBase
         GitWriteService gitWriteService,
         GhService ghService,
         AnalyticsService analyticsService,
+        MailmapService mailmapService,
         ErdParserService erdParserService,
         PreviewService previewService,
+        AiService aiService,
+        ThemeService themeService,
         PluginHost pluginHost,
+        PluginRegistryService pluginRegistryService,
         ILogger<MainWindowViewModel> logger)
     {
         _settingsStore = settingsStore;
@@ -652,18 +856,37 @@ public partial class MainWindowViewModel : ViewModelBase
         _gitWriteService = gitWriteService;
         _ghService = ghService;
         _analyticsService = analyticsService;
+        _mailmapService = mailmapService;
         _erdParserService = erdParserService;
         _previewService = previewService;
+        _aiService = aiService;
+        _themeService = themeService;
         _pluginHost = pluginHost;
+        _pluginRegistryService = pluginRegistryService;
         _logger = logger;
         InitializeEditorHistory();
-        OpenRepos.CollectionChanged += (_, __) => ApplyRepoFilters();
+        OpenRepos.CollectionChanged += (_, __) =>
+        {
+            ApplyRepoFilters();
+            OnPropertyChanged(nameof(HasMultipleOpenRepos));
+        };
         SiblingRepos.CollectionChanged += (_, __) => ApplyRepoFilters();
+        PreviewProviders.CollectionChanged += (_, __) => NotifyPreviewProviderChanged();
+        MailmapIdentities.CollectionChanged += (_, __) => OnPropertyChanged(nameof(MailmapIdentityCount));
+        MailmapEntries.CollectionChanged += (_, __) => OnPropertyChanged(nameof(MailmapEntryCount));
+        MailmapSuggestions.CollectionChanged += (_, __) => OnPropertyChanged(nameof(MailmapSuggestionCount));
+        Plugins.CollectionChanged += (_, __) =>
+        {
+            ApplyPluginFilters();
+            UpdateActivePluginApp();
+            PluginEmptyMessage = Plugins.Count == 0 ? "No plugins installed." : string.Empty;
+        };
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         await LoadThemeSettingsAsync(cancellationToken);
+        await LoadAiSettingsAsync(cancellationToken);
         await LoadPluginSettingsAsync(cancellationToken);
         await LoadCanvasSettingsAsync(cancellationToken);
         await LoadRecentReposAsync(cancellationToken);
@@ -736,10 +959,41 @@ public partial class MainWindowViewModel : ViewModelBase
             // Load graph settings first (needed for UI layout)
             await LoadGraphColumnSettingsAsync(cancellationToken);
             
+            var repoPath = RepoPath!;
+
             // Phase 1: Load essential data sequentially to ensure UI thread safety
-            await LoadBranchesAsync(cancellationToken);
+            await LoadBranchesAsync(includeMetadata: false, cancellationToken);
             await LoadWorkingStatusAsync(cancellationToken);
-            await RefreshBehindCountAsync(cancellationToken);
+
+            // Phase 1.5: Load branch metadata + behind count in background to keep UI responsive
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var branchesTask = _gitReadService.GetBranchesWithMetadataAsync(repoPath, cancellationToken);
+                    var behindTask = _gitReadService.GetBehindCountAsync(repoPath, cancellationToken);
+                    await Task.WhenAll(branchesTask, behindTask);
+
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (!string.Equals(RepoPath, repoPath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return;
+                        }
+
+                        ApplyBranches(branchesTask.Result);
+                        BehindCount = behindTask.Result;
+                    });
+                }
+                catch (OperationCanceledException)
+                {
+                    // Ignore cancellation.
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to load branch metadata.");
+                }
+            }, cancellationToken);
 
             // Phase 2: Load secondary data sequentially 
             await LoadWorktreesAsync(cancellationToken);
@@ -755,10 +1009,12 @@ public partial class MainWindowViewModel : ViewModelBase
                     var prsTask = _ghService.GetPullRequestsAsync(RepoPath!, cancellationToken);
                     var contributorsTask = _analyticsService.GetContributorStatsAsync(RepoPath!, cancellationToken);
                     var mergesTask = _analyticsService.GetTechTreeAsync(RepoPath!, 25, cancellationToken);
+                    var mailmapIdentitiesTask = _mailmapService.GetAuthorIdentitiesAsync(RepoPath!, cancellationToken);
+                    var mailmapEntriesTask = _mailmapService.GetMailmapAsync(RepoPath!, cancellationToken);
                     var erdTask = _erdParserService.ParseAsync(RepoPath!, cancellationToken);
                     var providersTask = _previewService.GetProvidersAsync(RepoPath!, cancellationToken);
                     
-                    await Task.WhenAll(prsTask, contributorsTask, mergesTask, erdTask, providersTask);
+                    await Task.WhenAll(prsTask, contributorsTask, mergesTask, mailmapIdentitiesTask, mailmapEntriesTask, erdTask, providersTask);
                     
                     // Marshal UI updates to UI thread
                     Dispatcher.UIThread.Post(() =>
@@ -775,21 +1031,54 @@ public partial class MainWindowViewModel : ViewModelBase
                             
                             // Update analytics
                             Contributors.Clear();
-                            foreach (var c in contributorsTask.Result.Take(50))
+                            foreach (var c in contributorsTask.Result)
                             {
                                 Contributors.Add(c);
+                            }
+                            ContributorSummaries.Clear();
+                            foreach (var group in contributorsTask.Result
+                                .GroupBy(contributor => new { contributor.Name, contributor.Email })
+                                .OrderByDescending(group => group.Count()))
+                            {
+                                var lastDate = group.Max(item => item.Date);
+                                ContributorSummaries.Add(new ContributorSummary(
+                                    group.Key.Name,
+                                    group.Key.Email,
+                                    group.Count(),
+                                    lastDate));
                             }
                             MergeCommits.Clear();
                             foreach (var m in mergesTask.Result)
                             {
                                 MergeCommits.Add(m);
                             }
+
+                            // Update mailmap
+                            MailmapIdentities.Clear();
+                            foreach (var identity in mailmapIdentitiesTask.Result)
+                            {
+                                MailmapIdentities.Add(identity);
+                            }
+                            MailmapEntries.Clear();
+                            foreach (var entry in mailmapEntriesTask.Result)
+                            {
+                                MailmapEntries.Add(entry);
+                            }
+                            MailmapSuggestions.Clear();
+                            foreach (var suggestion in _mailmapService.BuildSuggestions(mailmapIdentitiesTask.Result))
+                            {
+                                MailmapSuggestions.Add(suggestion);
+                            }
+                            SelectedMailmapCanonical ??= MailmapIdentities.FirstOrDefault();
+                            SelectedMailmapAlias ??= MailmapIdentities.FirstOrDefault();
+                            MailmapStatus = $"Loaded {MailmapEntryCount} mappings.";
                             
                             // Update ERD
                             var schema = erdTask.Result;
                             ErdSummary = schema is null 
                                 ? "No Mermaid ERD file found."
                                 : $"Framework: {schema.Framework}\nSource: {schema.Source}\nEntities: {schema.Entities.Count}\nRelationships: {schema.Relationships.Count}";
+                            ErdSchema = schema;
                             
                             // Update preview providers
                             PreviewProviders.Clear();
@@ -829,12 +1118,24 @@ public partial class MainWindowViewModel : ViewModelBase
         }
     }
 
-    private async Task LoadBranchesAsync(CancellationToken cancellationToken)
+    private async Task LoadBranchesAsync(bool includeMetadata, CancellationToken cancellationToken)
+    {
+        var branches = await FetchBranchesAsync(includeMetadata, cancellationToken);
+        ApplyBranches(branches);
+    }
+
+    private async Task<IReadOnlyList<BranchInfo>> FetchBranchesAsync(bool includeMetadata, CancellationToken cancellationToken)
+    {
+        return includeMetadata
+            ? await _gitReadService.GetBranchesWithMetadataAsync(RepoPath!, cancellationToken)
+            : await _gitReadService.GetBranchesBasicAsync(RepoPath!, cancellationToken);
+    }
+
+    private void ApplyBranches(IReadOnlyList<BranchInfo> branches)
     {
         Branches.Clear();
         LocalBranches.Clear();
         RemoteBranches.Clear();
-        var branches = await _gitReadService.GetBranchesAsync(RepoPath!, cancellationToken);
         foreach (var branch in branches)
         {
             Branches.Add(branch);
@@ -988,12 +1289,25 @@ public partial class MainWindowViewModel : ViewModelBase
     private async Task LoadAnalyticsAsync(CancellationToken cancellationToken)
     {
         Contributors.Clear();
+        ContributorSummaries.Clear();
         MergeCommits.Clear();
 
         var contributors = await _analyticsService.GetContributorStatsAsync(RepoPath!, cancellationToken);
-        foreach (var contributor in contributors.Take(50))
+        foreach (var contributor in contributors)
         {
             Contributors.Add(contributor);
+        }
+
+        foreach (var group in contributors
+            .GroupBy(contributor => new { contributor.Name, contributor.Email })
+            .OrderByDescending(group => group.Count()))
+        {
+            var lastDate = group.Max(item => item.Date);
+            ContributorSummaries.Add(new ContributorSummary(
+                group.Key.Name,
+                group.Key.Email,
+                group.Count(),
+                lastDate));
         }
 
         var merges = await _analyticsService.GetTechTreeAsync(RepoPath!, 25, cancellationToken);
@@ -1003,16 +1317,47 @@ public partial class MainWindowViewModel : ViewModelBase
         }
     }
 
+    private async Task LoadMailmapAsync(CancellationToken cancellationToken)
+    {
+        MailmapIdentities.Clear();
+        MailmapEntries.Clear();
+        MailmapSuggestions.Clear();
+
+        var identities = await _mailmapService.GetAuthorIdentitiesAsync(RepoPath!, cancellationToken);
+        foreach (var identity in identities)
+        {
+            MailmapIdentities.Add(identity);
+        }
+
+        var entries = await _mailmapService.GetMailmapAsync(RepoPath!, cancellationToken);
+        foreach (var entry in entries)
+        {
+            MailmapEntries.Add(entry);
+        }
+
+        var suggestions = _mailmapService.BuildSuggestions(identities);
+        foreach (var suggestion in suggestions)
+        {
+            MailmapSuggestions.Add(suggestion);
+        }
+
+        SelectedMailmapCanonical ??= MailmapIdentities.FirstOrDefault();
+        SelectedMailmapAlias ??= MailmapIdentities.FirstOrDefault();
+        MailmapStatus = $"Loaded {MailmapEntryCount} mappings.";
+    }
+
     private async Task LoadErdAsync(CancellationToken cancellationToken)
     {
         var schema = await _erdParserService.ParseAsync(RepoPath!, cancellationToken);
         if (schema is null)
         {
             ErdSummary = "No Mermaid ERD file found.";
+            ErdSchema = null;
             return;
         }
 
         ErdSummary = $"Framework: {schema.Framework}\nSource: {schema.Source}\nEntities: {schema.Entities.Count}\nRelationships: {schema.Relationships.Count}";
+        ErdSchema = schema;
     }
 
     private async Task LoadPreviewProvidersAsync(CancellationToken cancellationToken)
@@ -1023,6 +1368,32 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             PreviewProviders.Add(provider);
         }
+    }
+
+    private void NotifyPreviewProviderChanged()
+    {
+        OnPropertyChanged(nameof(HasPreviewProvider));
+        OnPropertyChanged(nameof(BestPreviewProvider));
+        OnPropertyChanged(nameof(PreviewProviderHint));
+    }
+
+    private string BuildPreviewProviderHint()
+    {
+        if (PreviewProviders.Count == 0)
+        {
+            return "No preview providers available.";
+        }
+
+        var available = PreviewProviders.FirstOrDefault(p => p.IsAvailable);
+        if (available is not null)
+        {
+            return $"Open preview with {available.Name}.";
+        }
+
+        var fallback = PreviewProviders.FirstOrDefault();
+        return string.IsNullOrWhiteSpace(fallback?.Reason)
+            ? "Preview provider unavailable."
+            : fallback.Reason;
     }
 
     private async Task LoadWorkingStatusAsync(CancellationToken cancellationToken)
@@ -1585,6 +1956,41 @@ public partial class MainWindowViewModel : ViewModelBase
 
         var result = await _gitWriteService.OpenRepoInTerminalAsync(RepoPath, cancellationToken);
         await HandleOperationAsync(result, cancellationToken);
+    }
+
+    public async Task OpenRepoInBrowserAsync(CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(RepoPath))
+        {
+            ShowBanner("No repository selected.", ToastKind.Warning);
+            return;
+        }
+
+        var repoSlug = await _gitReadService.GetRepoSlugAsync(RepoPath, cancellationToken);
+        if (string.IsNullOrWhiteSpace(repoSlug))
+        {
+            ShowBanner("No GitHub URL found for this repo.", ToastKind.Warning);
+            return;
+        }
+
+        var result = await _ghService.OpenUrlAsync($"https://github.com/{repoSlug}", cancellationToken);
+        if (!result.Success)
+        {
+            ShowBanner(result.Message, ToastKind.Error);
+        }
+    }
+
+    public void OpenRepositoryManagerPanel()
+    {
+        var plugin = Plugins.FirstOrDefault(p =>
+            string.Equals(p.Id, RepoManagerPluginId, StringComparison.OrdinalIgnoreCase));
+        if (plugin is null || !plugin.IsEnabled)
+        {
+            ShowBanner("Repository Manager plugin is unavailable.", ToastKind.Warning);
+            return;
+        }
+
+        OpenPluginPanel(plugin);
     }
 
     public async Task ResetToSelectedCommitAsync(CancellationToken cancellationToken = default)
@@ -2352,6 +2758,11 @@ public partial class MainWindowViewModel : ViewModelBase
 
     partial void OnSelectedStashChanged(StashInfo? value)
     {
+        SelectedStashFile = null;
+        StashDiffText = string.Empty;
+        IsLoadingStashDiff = false;
+        StashFiles.Clear();
+
         if (value is null)
         {
             return;
@@ -2371,6 +2782,8 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         if (value is null || SelectedStash is null || string.IsNullOrWhiteSpace(RepoPath))
         {
+            StashDiffText = string.Empty;
+            IsLoadingStashDiff = false;
             return;
         }
 
@@ -2389,7 +2802,20 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private async Task LoadStashDiffAsync(string stashRef, string filePath, CancellationToken cancellationToken)
     {
-        StashDiffText = await _gitReadService.GetStashFileDiffAsync(RepoPath!, stashRef, filePath, cancellationToken);
+        IsLoadingStashDiff = true;
+        try
+        {
+            StashDiffText = await _gitReadService.GetStashFileDiffAsync(RepoPath!, stashRef, filePath, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to load stash diff.");
+            StashDiffText = string.Empty;
+        }
+        finally
+        {
+            IsLoadingStashDiff = false;
+        }
     }
 
     public async Task ApplySelectedStashAsync(CancellationToken cancellationToken = default)
@@ -2821,6 +3247,7 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             BranchDiffText = string.Empty;
             BranchDiff = null;
+            BranchDiffConflictCount = 0;
             BranchErrorMessage = string.Empty;
             IsBranchErrorVisible = false;
             return;
@@ -2829,23 +3256,27 @@ public partial class MainWindowViewModel : ViewModelBase
         IsLoadingBranchDiff = true;
         try
         {
-            var baseBranch = string.IsNullOrWhiteSpace(CurrentBranchName) ? "HEAD" : CurrentBranchName;
+            var baseBranch = await _gitReadService.ResolveBaseBranchAsync(RepoPath!, cancellationToken)
+                            ?? (string.IsNullOrWhiteSpace(CurrentBranchName) ? "HEAD" : CurrentBranchName);
             var targetBranch = SelectedBranch.Name;
             var mode = BranchDiffMode;
 
             string diff;
             if (mode.Contains("PR", StringComparison.OrdinalIgnoreCase))
             {
-                diff = await _ghService.GetPullRequestDiffAsync(RepoPath!, targetBranch, cancellationToken)
-                    ?? await _gitReadService.GetBranchDiffAsync(RepoPath!, baseBranch, targetBranch, useThreeDot: true, cancellationToken);
+                var preview = await _gitReadService.GetBranchMergePreviewAsync(RepoPath!, baseBranch, targetBranch, cancellationToken);
+                diff = preview.Diff;
+                BranchDiffConflictCount = preview.ConflictFiles.Count;
             }
             else if (mode.Contains("Three", StringComparison.OrdinalIgnoreCase))
             {
                 diff = await _gitReadService.GetBranchDiffAsync(RepoPath!, baseBranch, targetBranch, useThreeDot: true, cancellationToken);
+                BranchDiffConflictCount = 0;
             }
             else
             {
                 diff = await _gitReadService.GetBranchDiffAsync(RepoPath!, baseBranch, targetBranch, useThreeDot: false, cancellationToken);
+                BranchDiffConflictCount = 0;
             }
 
             BranchDiffText = diff;
@@ -2858,6 +3289,7 @@ public partial class MainWindowViewModel : ViewModelBase
             _logger.LogWarning(ex, "Failed to load branch diff.");
             BranchDiffText = "Failed to load branch diff.";
             BranchDiff = null;
+            BranchDiffConflictCount = 0;
             BranchErrorMessage = "Failed to load branch diff.";
             IsBranchErrorVisible = true;
         }
@@ -2871,6 +3303,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         HasBranchDiff = value is not null;
     }
+
 
     public async Task CheckoutSelectedPullRequestAsync(CancellationToken cancellationToken = default)
     {
@@ -2926,6 +3359,17 @@ public partial class MainWindowViewModel : ViewModelBase
         await HandleOperationAsync(result, cancellationToken);
     }
 
+    public async Task OpenExternalUrlAsync(string? url, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        var result = await _ghService.OpenUrlAsync(url, cancellationToken);
+        await HandleOperationAsync(result, cancellationToken);
+    }
+
     public async Task RefreshAnalyticsAsync(CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(RepoPath))
@@ -2935,6 +3379,82 @@ public partial class MainWindowViewModel : ViewModelBase
 
         await LoadAnalyticsAsync(cancellationToken);
         AddStatus("Analytics refreshed.");
+    }
+
+    public async Task RefreshMailmapAsync(CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(RepoPath))
+        {
+            return;
+        }
+
+        await LoadMailmapAsync(cancellationToken);
+        AddStatus("Mailmap refreshed.");
+    }
+
+    public async Task AddMailmapEntryAsync(CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(RepoPath) || SelectedMailmapCanonical is null || SelectedMailmapAlias is null)
+        {
+            MailmapStatus = "Select both canonical and alias identities.";
+            return;
+        }
+
+        if (string.Equals(SelectedMailmapCanonical.Email, SelectedMailmapAlias.Email, StringComparison.OrdinalIgnoreCase))
+        {
+            MailmapStatus = "Canonical and alias identities must be different.";
+            return;
+        }
+
+        var entry = new MailmapEntry(
+            SelectedMailmapCanonical.Name,
+            SelectedMailmapCanonical.Email,
+            SelectedMailmapAlias.Name,
+            SelectedMailmapAlias.Email);
+
+        var result = await _mailmapService.AddMailmapEntriesAsync(RepoPath, new[] { entry }, cancellationToken);
+        MailmapStatus = result.Message;
+        AddStatus(result.Message);
+        await LoadMailmapAsync(cancellationToken);
+    }
+
+    public async Task RemoveMailmapEntryAsync(MailmapEntry entry, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(RepoPath))
+        {
+            return;
+        }
+
+        var result = await _mailmapService.RemoveMailmapEntryAsync(RepoPath, entry, cancellationToken);
+        MailmapStatus = result.Message;
+        AddStatus(result.Message);
+        await LoadMailmapAsync(cancellationToken);
+    }
+
+    public async Task ApplyMailmapSuggestionAsync(MailmapSuggestion suggestion, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(RepoPath))
+        {
+            return;
+        }
+
+        var entries = suggestion.Aliases
+            .Select(alias => new MailmapEntry(
+                suggestion.CanonicalName,
+                suggestion.CanonicalEmail,
+                alias.Name,
+                alias.Email))
+            .ToList();
+
+        if (entries.Count == 0)
+        {
+            return;
+        }
+
+        var result = await _mailmapService.AddMailmapEntriesAsync(RepoPath, entries, cancellationToken);
+        MailmapStatus = result.Message;
+        AddStatus(result.Message);
+        await LoadMailmapAsync(cancellationToken);
     }
 
     public async Task RefreshErdAsync(CancellationToken cancellationToken = default)
@@ -3016,6 +3536,8 @@ public partial class MainWindowViewModel : ViewModelBase
         query = BranchSort switch
         {
             BranchSortOption.LastCommit => query.OrderByDescending(branch => branch.LastCommitDate ?? DateTimeOffset.MinValue),
+            BranchSortOption.FirstCommit => query.OrderBy(branch => branch.FirstCommitDate ?? DateTimeOffset.MaxValue),
+            BranchSortOption.MostCommits => query.OrderByDescending(branch => branch.CommitCount),
             _ => query.OrderBy(branch => branch.Name)
         };
 
@@ -3074,6 +3596,16 @@ public partial class MainWindowViewModel : ViewModelBase
         ApplyPullRequestFilters();
     }
 
+    partial void OnPullRequestFilterChanged(PullRequestFilterOption value)
+    {
+        ApplyPullRequestFilters();
+    }
+
+    partial void OnPullRequestSortChanged(PullRequestSortOption value)
+    {
+        ApplyPullRequestFilters();
+    }
+
     partial void OnWorktreeSearchChanged(string value)
     {
         ApplyWorktreeFilters();
@@ -3094,9 +3626,63 @@ public partial class MainWindowViewModel : ViewModelBase
         ApplyStashFilters();
     }
 
+    partial void OnStashFilterChanged(StashFilterOption value)
+    {
+        ApplyStashFilters();
+    }
+
     partial void OnStashSortChanged(StashSortOption value)
     {
         ApplyStashFilters();
+    }
+
+    partial void OnPluginFilterChanged(PluginFilterOption value)
+    {
+        ApplyPluginFilters();
+    }
+
+    partial void OnPluginSearchChanged(string value)
+    {
+        ApplyPluginFilters();
+    }
+
+    partial void OnSelectedPluginChanged(PluginSettingsEntry? value)
+    {
+        LoadSelectedPluginConfig();
+    }
+
+    partial void OnActivePluginAppIdChanged(string? value)
+    {
+        UpdateActivePluginApp();
+    }
+
+    partial void OnActivePluginNavItemIdChanged(string? value)
+    {
+        foreach (var item in ActivePluginNavigation)
+        {
+            item.IsActive = !string.IsNullOrWhiteSpace(value) &&
+                string.Equals(item.Id, value, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    partial void OnRepoPathChanged(string? value)
+    {
+        OnPropertyChanged(nameof(ShowEmptyState));
+    }
+
+    partial void OnPluginSettingsOpenChanged(bool value)
+    {
+        if (!value)
+        {
+            SelectedPlugin = null;
+            PluginInstallDialogOpen = false;
+            PluginInstallError = string.Empty;
+        }
+    }
+
+    partial void OnPluginConfigSavingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(PluginConfigCanSave));
     }
 
     partial void OnCommitSearchChanged(string value)
@@ -3182,6 +3768,8 @@ public partial class MainWindowViewModel : ViewModelBase
 
     partial void OnFocusEditorTabIndexChanged(int value)
     {
+        OnPropertyChanged(nameof(IsSettingsActive));
+
         if (_suppressEditorHistory)
         {
             UpdateEditorHistoryNavigation();
@@ -3189,6 +3777,22 @@ public partial class MainWindowViewModel : ViewModelBase
         }
 
         RecordEditorHistory(value);
+    }
+
+    partial void OnIsLoadingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsRefreshSpinning));
+        OnPropertyChanged(nameof(CanRefresh));
+        OnPropertyChanged(nameof(RefreshButtonLabel));
+    }
+
+    partial void OnSwitchingRepoPathChanged(string? value)
+    {
+        UpdateRepoSwitchingState();
+        OnPropertyChanged(nameof(IsSwitchingRepo));
+        OnPropertyChanged(nameof(IsRefreshSpinning));
+        OnPropertyChanged(nameof(CanRefresh));
+        OnPropertyChanged(nameof(RefreshButtonLabel));
     }
 
     public void NavigateEditorBack()
@@ -3444,13 +4048,31 @@ public partial class MainWindowViewModel : ViewModelBase
     private void ApplyPullRequestFilters()
     {
         IEnumerable<PullRequestInfo> query = PullRequests;
+
+        query = PullRequestFilter switch
+        {
+            PullRequestFilterOption.OpenNotDraft => query.Where(pr => !pr.IsDraft),
+            PullRequestFilterOption.OpenDraft => query.Where(pr => pr.IsDraft),
+            _ => query
+        };
+
         if (!string.IsNullOrWhiteSpace(PullRequestSearch))
         {
             var search = PullRequestSearch.Trim().ToLowerInvariant();
             query = query.Where(pr =>
                 pr.Title.ToLowerInvariant().Contains(search) ||
-                pr.HeadRef.ToLowerInvariant().Contains(search));
+                pr.HeadRef.ToLowerInvariant().Contains(search) ||
+                pr.BaseRef.ToLowerInvariant().Contains(search) ||
+                pr.Author.ToLowerInvariant().Contains(search));
         }
+
+        query = PullRequestSort switch
+        {
+            PullRequestSortOption.Comments => query.OrderByDescending(pr => pr.Comments),
+            PullRequestSortOption.FirstCommit => query.OrderBy(pr => pr.CreatedAt),
+            PullRequestSortOption.LastCommit => query.OrderByDescending(pr => pr.UpdatedAt),
+            _ => query.OrderByDescending(pr => pr.UpdatedAt)
+        };
 
         FilteredPullRequests.Clear();
         foreach (var pr in query)
@@ -3458,9 +4080,22 @@ public partial class MainWindowViewModel : ViewModelBase
             FilteredPullRequests.Add(pr);
         }
 
-        PullRequestActiveFilter = !string.IsNullOrWhiteSpace(PullRequestSearch)
-            ? $"\"{PullRequestSearch.Trim()}\""
-            : string.Empty;
+        var filterParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(PullRequestSearch))
+        {
+            filterParts.Add($"\"{PullRequestSearch.Trim()}\"");
+        }
+
+        if (PullRequestFilter == PullRequestFilterOption.OpenDraft)
+        {
+            filterParts.Add("Drafts");
+        }
+        else if (PullRequestFilter == PullRequestFilterOption.AllOpen)
+        {
+            filterParts.Add("All Open");
+        }
+
+        PullRequestActiveFilter = filterParts.Count > 0 ? string.Join(" · ", filterParts) : string.Empty;
     }
 
     private void ApplyRepoFilters()
@@ -3565,7 +4200,8 @@ public partial class MainWindowViewModel : ViewModelBase
                     main.Additions,
                     main.Deletions,
                     true,
-                    main.LastModified);
+                    main.LastModified,
+                    true);
 
                 var matchesParent = string.Equals(WorktreeParentFilter, "All", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(WorktreeParentFilter, "main", StringComparison.OrdinalIgnoreCase);
@@ -3605,15 +4241,25 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         IEnumerable<StashInfo> query = Stashes;
 
+        query = StashFilter switch
+        {
+            StashFilterOption.HasChanges => query.Where(st => !st.IsRedundant),
+            StashFilterOption.Redundant => query.Where(st => st.IsRedundant),
+            _ => query
+        };
+
         if (!string.IsNullOrWhiteSpace(StashSearch))
         {
             var search = StashSearch.Trim().ToLowerInvariant();
-            query = query.Where(st => st.Message.ToLowerInvariant().Contains(search));
+            query = query.Where(st =>
+                st.Message.ToLowerInvariant().Contains(search) ||
+                st.Branch.ToLowerInvariant().Contains(search));
         }
 
         query = StashSort switch
         {
             StashSortOption.Message => query.OrderBy(st => st.Message),
+            StashSortOption.Branch => query.OrderBy(st => st.Branch),
             _ => query.OrderByDescending(st => st.Date)
         };
 
@@ -3623,9 +4269,146 @@ public partial class MainWindowViewModel : ViewModelBase
             FilteredStashes.Add(stash);
         }
 
-        StashActiveFilter = !string.IsNullOrWhiteSpace(StashSearch)
-            ? $"\"{StashSearch.Trim()}\""
-            : string.Empty;
+        var filterParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(StashSearch))
+        {
+            filterParts.Add($"\"{StashSearch.Trim()}\"");
+        }
+
+        if (StashFilter == StashFilterOption.HasChanges)
+        {
+            filterParts.Add("Has Changes");
+        }
+        else if (StashFilter == StashFilterOption.Redundant)
+        {
+            filterParts.Add("Redundant");
+        }
+
+        StashActiveFilter = filterParts.Count > 0 ? string.Join(" · ", filterParts) : string.Empty;
+    }
+
+    private void ApplyPluginFilters()
+    {
+        RefreshAppPlugins();
+
+        IEnumerable<PluginSettingsEntry> query = Plugins;
+
+        query = PluginFilter switch
+        {
+            PluginFilterOption.Apps => query.Where(plugin => plugin.IsApp),
+            PluginFilterOption.Panels => query.Where(plugin => plugin.IsPanel),
+            PluginFilterOption.Widgets => query.Where(plugin => plugin.IsWidget),
+            PluginFilterOption.Services => query.Where(plugin => plugin.IsService),
+            _ => query
+        };
+
+        if (!string.IsNullOrWhiteSpace(PluginSearch))
+        {
+            var search = PluginSearch.Trim().ToLowerInvariant();
+            query = query.Where(plugin =>
+                plugin.Name.ToLowerInvariant().Contains(search) ||
+                plugin.Description.ToLowerInvariant().Contains(search) ||
+                plugin.Author.ToLowerInvariant().Contains(search) ||
+                plugin.Id.ToLowerInvariant().Contains(search));
+        }
+
+        query = query
+            .OrderBy(plugin => plugin.IconOrder)
+            .ThenBy(plugin => plugin.Name, StringComparer.OrdinalIgnoreCase);
+
+        FilteredPlugins.Clear();
+        foreach (var plugin in query)
+        {
+            FilteredPlugins.Add(plugin);
+        }
+
+        var filterParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(PluginSearch))
+        {
+            filterParts.Add($"\"{PluginSearch.Trim()}\"");
+        }
+
+        if (PluginFilter != PluginFilterOption.All)
+        {
+            filterParts.Add(PluginFilter.ToString());
+        }
+
+        PluginActiveFilter = filterParts.Count > 0 ? string.Join(" · ", filterParts) : string.Empty;
+    }
+
+    private void RefreshAppPlugins()
+    {
+        var apps = Plugins
+            .Where(plugin => plugin.IsApp && plugin.IsEnabled)
+            .OrderBy(plugin => plugin.IconOrder)
+            .ThenBy(plugin => plugin.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        AppPlugins.Clear();
+        foreach (var plugin in apps)
+        {
+            AppPlugins.Add(plugin);
+        }
+
+        if (!string.IsNullOrWhiteSpace(ActivePluginAppId) &&
+            apps.All(plugin => !string.Equals(plugin.Id, ActivePluginAppId, StringComparison.OrdinalIgnoreCase)))
+        {
+            ActivePluginAppId = null;
+        }
+    }
+
+    private void UpdateActivePluginApp()
+    {
+        var app = string.IsNullOrWhiteSpace(ActivePluginAppId)
+            ? null
+            : Plugins.FirstOrDefault(plugin =>
+                plugin.IsApp &&
+                plugin.IsEnabled &&
+                string.Equals(plugin.Id, ActivePluginAppId, StringComparison.OrdinalIgnoreCase));
+
+        ActivePluginApp = app;
+        foreach (var plugin in Plugins.Where(p => p.IsApp))
+        {
+            plugin.IsActive = app is not null && string.Equals(plugin.Id, app.Id, StringComparison.OrdinalIgnoreCase);
+        }
+        ActivePluginNavigation.Clear();
+
+        if (app is null)
+        {
+            ActivePluginNavItemId = null;
+            OnPropertyChanged(nameof(IsPluginAppActive));
+            OnPropertyChanged(nameof(ShowMainCanvas));
+            OnPropertyChanged(nameof(ShowEmptyState));
+            return;
+        }
+
+        if (app.Navigation.Count == 0)
+        {
+            ActivePluginNavItemId = null;
+            OnPropertyChanged(nameof(IsPluginAppActive));
+            OnPropertyChanged(nameof(ShowMainCanvas));
+            OnPropertyChanged(nameof(ShowEmptyState));
+            return;
+        }
+
+        var activeNavId = ActivePluginNavItemId;
+        if (string.IsNullOrWhiteSpace(activeNavId) ||
+            app.Navigation.All(item => !string.Equals(item.Id, activeNavId, StringComparison.OrdinalIgnoreCase)))
+        {
+            activeNavId = app.Navigation[0].Id;
+        }
+
+        ActivePluginNavItemId = activeNavId;
+
+        foreach (var item in app.Navigation)
+        {
+            ActivePluginNavigation.Add(new PluginNavItemEntry(item,
+                string.Equals(item.Id, activeNavId, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        OnPropertyChanged(nameof(IsPluginAppActive));
+        OnPropertyChanged(nameof(ShowMainCanvas));
+        OnPropertyChanged(nameof(ShowEmptyState));
     }
 
     private void ApplyCommitFilters()
@@ -3835,6 +4618,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         ActiveCanvasIndex = CanvasIdToIndex(value);
         UpdateActiveCanvas();
+        OnPropertyChanged(nameof(IsSettingsActive));
 
         if (_suppressCanvasSettingsSave || !_canvasSettingsLoaded)
         {
@@ -3946,16 +4730,35 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
-        RepoPath = path;
-        await _repoSelectionService.SetLastRepoPathAsync(RepoPath, cancellationToken);
-        await AddRecentRepoAsync(RepoPath, cancellationToken);
-        await AddOpenRepoAsync(RepoPath, cancellationToken);
-        StatusMessage = "Repository selected.";
-        AddStatus($"Repository selected: {RepoPath}");
-        _logger.LogInformation("Repository selected: {RepoPath}", RepoPath);
-        await LoadGraphColumnSettingsAsync(cancellationToken);
-        await LoadRepoManagerAsync(cancellationToken);
-        await RefreshAsync(cancellationToken);
+        if (IsSwitchingRepo)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(RepoPath) &&
+            string.Equals(RepoPath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        SwitchingRepoPath = path;
+        try
+        {
+            RepoPath = path;
+            await _repoSelectionService.SetLastRepoPathAsync(RepoPath, cancellationToken);
+            await AddRecentRepoAsync(RepoPath, cancellationToken);
+            await AddOpenRepoAsync(RepoPath, cancellationToken);
+            StatusMessage = "Repository selected.";
+            AddStatus($"Repository selected: {RepoPath}");
+            _logger.LogInformation("Repository selected: {RepoPath}", RepoPath);
+            await LoadGraphColumnSettingsAsync(cancellationToken);
+            await LoadRepoManagerAsync(cancellationToken);
+            await RefreshAsync(cancellationToken);
+        }
+        finally
+        {
+            SwitchingRepoPath = null;
+        }
     }
 
     public async Task RemoveRecentRepoAsync(string? path, CancellationToken cancellationToken = default)
@@ -3990,6 +4793,11 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        if (IsSwitchingRepo)
+        {
+            return;
+        }
+
         var list = OpenRepos.Select(r => r.Path).ToList();
         list.RemoveAll(r => string.Equals(r, repo.Path, StringComparison.OrdinalIgnoreCase));
         await SaveOpenReposAsync(list, cancellationToken);
@@ -4013,6 +4821,13 @@ public partial class MainWindowViewModel : ViewModelBase
     public async Task SwitchToRepoEntryAsync(RepoEntry? repo, CancellationToken cancellationToken = default)
     {
         if (repo is null)
+        {
+            return;
+        }
+
+        if (IsSwitchingRepo || repo.IsActive ||
+            (!string.IsNullOrWhiteSpace(RepoPath) &&
+             string.Equals(RepoPath, repo.Path, StringComparison.OrdinalIgnoreCase)))
         {
             return;
         }
@@ -4049,6 +4864,29 @@ public partial class MainWindowViewModel : ViewModelBase
         await SaveOpenReposAsync(OpenRepos.Select(r => r.Path).ToList(), cancellationToken);
     }
 
+    private void UpdateRepoSwitchingState()
+    {
+        if (OpenRepos.Count == 0)
+        {
+            return;
+        }
+
+        var switching = SwitchingRepoPath;
+        for (var i = 0; i < OpenRepos.Count; i++)
+        {
+            var repo = OpenRepos[i];
+            var isSwitching = !string.IsNullOrWhiteSpace(switching) &&
+                              string.Equals(repo.Path, switching, StringComparison.OrdinalIgnoreCase);
+
+            if (repo.IsSwitching == isSwitching)
+            {
+                continue;
+            }
+
+            OpenRepos[i] = repo with { IsSwitching = isSwitching };
+        }
+    }
+
     private async Task AddOpenRepoAsync(string? path, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -4082,7 +4920,9 @@ public partial class MainWindowViewModel : ViewModelBase
             Path = path,
             Name = string.IsNullOrWhiteSpace(name) ? path : name,
             IsActive = !string.IsNullOrWhiteSpace(RepoPath) && string.Equals(RepoPath, path, StringComparison.OrdinalIgnoreCase),
-            IsOpen = isOpen
+            IsOpen = isOpen,
+            IsSwitching = !string.IsNullOrWhiteSpace(SwitchingRepoPath) &&
+                          string.Equals(SwitchingRepoPath, path, StringComparison.OrdinalIgnoreCase)
         };
     }
 
@@ -4125,7 +4965,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     partial void OnThemePreferenceChanged(string value)
     {
-        ApplyThemePreference(value);
+        _ = ApplyThemePreferenceAsync(value);
 
         if (_suppressThemeSettingsSave || !_themeSettingsLoaded)
         {
@@ -4141,7 +4981,7 @@ public partial class MainWindowViewModel : ViewModelBase
         _suppressThemeSettingsSave = true;
         ThemePreference = string.IsNullOrWhiteSpace(settings.ThemePreference) ? "System" : settings.ThemePreference;
         _suppressThemeSettingsSave = false;
-        ApplyThemePreference(ThemePreference);
+        await ApplyThemePreferenceAsync(ThemePreference, cancellationToken);
         _themeSettingsLoaded = true;
 
         if (settings.ThemePreference is null)
@@ -4164,41 +5004,470 @@ public partial class MainWindowViewModel : ViewModelBase
         }
     }
 
-    private static void ApplyThemePreference(string preference)
+    private async Task ApplyThemePreferenceAsync(string preference, CancellationToken cancellationToken = default)
     {
-        var app = Application.Current;
-        if (app is null)
+        try
+        {
+            await _themeService.ApplyThemeAsync(preference, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to apply theme preference.");
+        }
+    }
+
+    private async Task LoadAiSettingsAsync(CancellationToken cancellationToken)
+    {
+        var settings = await _settingsStore.LoadAsync(cancellationToken);
+        _aiSettings = settings.AiSettings ?? AiSettingsDefaults.Create();
+        InitializeAiProviders();
+        UpdateAiEncryptionStatus();
+        RefreshAiUsageStats();
+        if (settings.AiSettings is null)
+        {
+            await SaveAiSettingsAsync(cancellationToken);
+        }
+    }
+
+    private void InitializeAiProviders()
+    {
+        if (AiProviders.Count == 0)
+        {
+            foreach (var definition in AiProviderDefinitions)
+            {
+                var entry = new AiProviderEntry(
+                    definition.Id,
+                    definition.Name,
+                    definition.Placeholder,
+                    definition.Link,
+                    definition.IsFree);
+                entry.PropertyChanged += OnAiProviderEntryChanged;
+                AiProviders.Add(entry);
+            }
+        }
+
+        UpdateAiProviderEntries();
+    }
+
+    private void UpdateAiProviderEntries()
+    {
+        foreach (var entry in AiProviders)
+        {
+            var settings = GetProviderSettings(entry.Id);
+            entry.ApiKey = settings?.ApiKey ?? string.Empty;
+            entry.Organization = entry.Id == AiProviderIds.OpenAi ? settings?.Organization ?? string.Empty : string.Empty;
+            entry.HasKey = !string.IsNullOrWhiteSpace(settings?.ApiKey);
+            entry.IsConfigured = IsProviderConfigured(entry.Id, settings);
+            entry.IsDefault = string.Equals(_aiSettings.Defaults.Provider, entry.Id, StringComparison.OrdinalIgnoreCase);
+            if (entry.TestStatus == AiTestStatus.Success || entry.TestStatus == AiTestStatus.Error)
+            {
+                entry.TestStatus = AiTestStatus.Idle;
+                entry.TestMessage = string.Empty;
+            }
+            UpdateAiProviderActions(entry);
+        }
+
+        AiHasConfiguredProviders = AiProviders.Any(p => p.IsConfigured);
+    }
+
+    private void OnAiProviderEntryChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (sender is not AiProviderEntry entry)
         {
             return;
         }
 
-        app.RequestedThemeVariant = preference switch
+        if (e.PropertyName is nameof(AiProviderEntry.ApiKey) or nameof(AiProviderEntry.IsConfigured))
         {
-            "Dark" => ThemeVariant.Dark,
-            "Light" => ThemeVariant.Light,
-            _ => ThemeVariant.Default
+            UpdateAiProviderActions(entry);
+        }
+    }
+
+    private static void UpdateAiProviderActions(AiProviderEntry entry)
+    {
+        var apiKey = entry.ApiKey?.Trim() ?? string.Empty;
+        var isOpenRouter = string.Equals(entry.Id, AiProviderIds.OpenRouter, StringComparison.OrdinalIgnoreCase);
+        entry.ShowRemoveAction = entry.HasKey;
+        entry.ShowDisableAction = isOpenRouter && entry.IsConfigured && string.IsNullOrWhiteSpace(apiKey);
+        entry.PrimaryActionLabel = isOpenRouter && !entry.IsConfigured && string.IsNullOrWhiteSpace(apiKey) ? "Enable" : "Save";
+        entry.CanSave = entry.IsFree || !string.IsNullOrWhiteSpace(apiKey);
+    }
+
+    private void UpdateAiEncryptionStatus()
+    {
+        var status = _aiService.GetEncryptionStatus();
+        var backendName = AiBackendNames.TryGetValue(status.Backend, out var label)
+            ? label
+            : status.Backend;
+
+        if (status.IsStrong)
+        {
+            AiEncryptionWarningVisible = false;
+            AiEncryptionInfoVisible = true;
+            AiEncryptionSummary = "Encrypted credentials";
+            AiEncryptionDetail = $"API keys encrypted via {backendName}";
+            return;
+        }
+
+        AiEncryptionWarningVisible = true;
+        AiEncryptionInfoVisible = false;
+        AiEncryptionSummary = "Weak credential encryption";
+        AiEncryptionDetail = !status.Available
+            ? "No system keyring available. API keys are stored with minimal protection."
+            : $"Using {backendName}. Install a system keyring for stronger protection.";
+    }
+
+    private async Task SaveAiSettingsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var settings = await _settingsStore.LoadAsync(cancellationToken);
+            var updated = settings with { AiSettings = _aiSettings };
+            await _settingsStore.SaveAsync(updated, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to save AI settings.");
+        }
+    }
+
+    public async Task SaveAiProviderAsync(AiProviderEntry? entry, CancellationToken cancellationToken = default)
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        if (entry.Id != AiProviderIds.OpenRouter && string.IsNullOrWhiteSpace(entry.ApiKey))
+        {
+            return;
+        }
+
+        AiSaving = true;
+        try
+        {
+            var settings = new AiProviderSettings(entry.ApiKey.Trim(), true,
+                entry.Id == AiProviderIds.OpenAi ? entry.Organization.Trim() : null);
+            _aiSettings = _aiSettings with { Providers = SetProviderSettings(_aiSettings.Providers, entry.Id, settings) };
+            await SaveAiSettingsAsync(cancellationToken);
+            UpdateAiProviderEntries();
+        }
+        finally
+        {
+            AiSaving = false;
+        }
+    }
+
+    public async Task RemoveAiProviderAsync(AiProviderEntry? entry, CancellationToken cancellationToken = default)
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        AiSaving = true;
+        try
+        {
+            _aiSettings = _aiSettings with { Providers = SetProviderSettings(_aiSettings.Providers, entry.Id, null) };
+            await SaveAiSettingsAsync(cancellationToken);
+            UpdateAiProviderEntries();
+        }
+        finally
+        {
+            AiSaving = false;
+        }
+    }
+
+    public async Task DisableAiProviderAsync(AiProviderEntry? entry, CancellationToken cancellationToken = default)
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        AiSaving = true;
+        try
+        {
+            _aiSettings = _aiSettings with { Providers = SetProviderSettings(_aiSettings.Providers, entry.Id, new AiProviderSettings(string.Empty, false)) };
+            await SaveAiSettingsAsync(cancellationToken);
+            UpdateAiProviderEntries();
+        }
+        finally
+        {
+            AiSaving = false;
+        }
+    }
+
+    public async Task SetDefaultAiProviderAsync(AiProviderEntry? entry, CancellationToken cancellationToken = default)
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        AiSaving = true;
+        try
+        {
+            _aiSettings = _aiSettings with
+            {
+                Defaults = _aiSettings.Defaults with
+                {
+                    Provider = entry.Id,
+                    Models = AiSettingsDefaults.GetDefaultModels(entry.Id)
+                }
+            };
+            await SaveAiSettingsAsync(cancellationToken);
+            UpdateAiProviderEntries();
+        }
+        finally
+        {
+            AiSaving = false;
+        }
+    }
+
+    public async Task TestAiProviderAsync(AiProviderEntry? entry, CancellationToken cancellationToken = default)
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        entry.TestStatus = AiTestStatus.Testing;
+        entry.TestMessage = string.Empty;
+
+        try
+        {
+            var settings = GetProviderSettings(entry.Id);
+            if (settings is null)
+            {
+                entry.TestStatus = AiTestStatus.Error;
+                entry.TestMessage = "Provider not configured.";
+                return;
+            }
+
+            var result = await _aiService.TestConnectionAsync(entry.Id, settings, cancellationToken);
+            entry.TestStatus = result.Success ? AiTestStatus.Success : AiTestStatus.Error;
+            entry.TestMessage = result.Message;
+        }
+        catch (Exception ex)
+        {
+            entry.TestStatus = AiTestStatus.Error;
+            entry.TestMessage = ex.Message;
+        }
+    }
+
+    public async Task ClearAiUsageHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        if (_aiSettings.Usage is null)
+        {
+            return;
+        }
+
+        _aiSettings = _aiSettings with
+        {
+            Usage = _aiSettings.Usage with { History = new List<AiUsageRecord>() }
+        };
+        await SaveAiSettingsAsync(cancellationToken);
+        RefreshAiUsageStats();
+    }
+
+    partial void OnAiUsageExpandedChanged(bool value)
+    {
+        if (value)
+        {
+            RefreshAiUsageStats();
+        }
+    }
+
+    private void RefreshAiUsageStats()
+    {
+        var history = _aiSettings.Usage?.History;
+        if (history is null || history.Count == 0)
+        {
+            AiUsageStats = new AiUsageStats(0, 0, 0, 0);
+            AiUsageHasHistory = false;
+            AiUsageCostDisplay = "$0.0000";
+            return;
+        }
+
+        var totalCost = history.Sum(record => record.EstimatedCost);
+        var totalInput = history.Sum(record => record.InputTokens);
+        var totalOutput = history.Sum(record => record.OutputTokens);
+        AiUsageStats = new AiUsageStats(totalCost, totalInput, totalOutput, history.Count);
+        AiUsageHasHistory = history.Count > 0;
+        AiUsageCostDisplay = $"${totalCost:F4}";
+    }
+
+    private AiProviderSettings? GetProviderSettings(string providerId)
+    {
+        return providerId.ToLowerInvariant() switch
+        {
+            AiProviderIds.Anthropic => _aiSettings.Providers.Anthropic,
+            AiProviderIds.OpenAi => _aiSettings.Providers.OpenAi,
+            AiProviderIds.Gemini => _aiSettings.Providers.Gemini,
+            AiProviderIds.OpenRouter => _aiSettings.Providers.OpenRouter,
+            _ => null
         };
     }
 
+    private static AiProviders SetProviderSettings(AiProviders providers, string providerId, AiProviderSettings? settings)
+    {
+        return providerId.ToLowerInvariant() switch
+        {
+            AiProviderIds.Anthropic => providers with { Anthropic = settings },
+            AiProviderIds.OpenAi => providers with { OpenAi = settings },
+            AiProviderIds.Gemini => providers with { Gemini = settings },
+            AiProviderIds.OpenRouter => providers with { OpenRouter = settings },
+            _ => providers
+        };
+    }
+
+    private static bool IsProviderConfigured(string providerId, AiProviderSettings? settings)
+    {
+        if (providerId == AiProviderIds.OpenRouter)
+        {
+            return settings?.Enabled == true;
+        }
+
+        return settings?.Enabled == true && !string.IsNullOrWhiteSpace(settings.ApiKey);
+    }
+
+    private static readonly IReadOnlyDictionary<string, string> AiBackendNames =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["keychain"] = "macOS Keychain",
+            ["dpapi"] = "Windows DPAPI",
+            ["gnome_libsecret"] = "GNOME Keyring",
+            ["kwallet"] = "KWallet",
+            ["kwallet5"] = "KWallet 5",
+            ["kwallet6"] = "KWallet 6",
+            ["basic_text"] = "Basic (weak)",
+            ["unknown"] = "Unknown"
+        };
+
+    private static readonly IReadOnlyList<AiProviderDefinition> AiProviderDefinitions = new[]
+    {
+        new AiProviderDefinition(
+            AiProviderIds.OpenRouter,
+            "OpenRouter",
+            "sk-or-... (optional for more models)",
+            "https://openrouter.ai/keys",
+            true),
+        new AiProviderDefinition(
+            AiProviderIds.Anthropic,
+            "Anthropic (Claude)",
+            "sk-ant-api03-...",
+            "https://console.anthropic.com/settings/keys",
+            false),
+        new AiProviderDefinition(
+            AiProviderIds.OpenAi,
+            "OpenAI (GPT)",
+            "sk-proj-...",
+            "https://platform.openai.com/api-keys",
+            false),
+        new AiProviderDefinition(
+            AiProviderIds.Gemini,
+            "Google (Gemini)",
+            "AIza...",
+            "https://aistudio.google.com/app/apikey",
+            false)
+    };
+
+    private sealed record AiProviderDefinition(
+        string Id,
+        string Name,
+        string Placeholder,
+        string Link,
+        bool IsFree);
+
     private async Task LoadPluginSettingsAsync(CancellationToken cancellationToken)
     {
+        await _pluginRegistryService.RegisterInstalledPluginsAsync(cancellationToken);
         var settings = await _settingsStore.LoadAsync(cancellationToken);
+        var defaultEnable = settings.EnabledPlugins is null;
         var enabled = settings.EnabledPlugins is null
             ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>(settings.EnabledPlugins, StringComparer.OrdinalIgnoreCase);
 
+        _pluginGrantedPermissions.Clear();
+        if (settings.GrantedPluginPermissions is not null)
+        {
+            foreach (var (pluginId, permissions) in settings.GrantedPluginPermissions)
+            {
+                if (string.IsNullOrWhiteSpace(pluginId) || permissions is null)
+                {
+                    continue;
+                }
+
+                var parsed = new HashSet<PluginPermission>();
+                foreach (var permission in permissions)
+                {
+                    if (Enum.TryParse(permission, true, out PluginPermission parsedPermission))
+                    {
+                        parsed.Add(parsedPermission);
+                    }
+                }
+
+                if (parsed.Count > 0)
+                {
+                    _pluginGrantedPermissions[pluginId] = parsed;
+                }
+            }
+        }
+
+        _pluginSettingValues.Clear();
+        if (settings.PluginSettingValues is not null)
+        {
+            foreach (var (pluginId, values) in settings.PluginSettingValues)
+            {
+                if (string.IsNullOrWhiteSpace(pluginId) || values is null)
+                {
+                    continue;
+                }
+
+                _pluginSettingValues[pluginId] = new Dictionary<string, string>(values, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        var installSources = settings.InstalledPlugins is null
+            ? new Dictionary<string, PluginInstallSourceType>(StringComparer.OrdinalIgnoreCase)
+            : settings.InstalledPlugins.ToDictionary(
+                entry => entry.Manifest.Id,
+                entry => entry.Source.Type,
+                StringComparer.OrdinalIgnoreCase);
+
         Plugins.Clear();
         foreach (var manifest in _pluginHost.List())
         {
-            var entry = new PluginSettingsEntry(manifest, enabled.Contains(manifest.Id));
+            var isEnabled = defaultEnable || enabled.Contains(manifest.Id);
+            if (defaultEnable)
+            {
+                enabled.Add(manifest.Id);
+            }
+
+            var sourceType = installSources.TryGetValue(manifest.Id, out var source)
+                ? source
+                : PluginInstallSourceType.Builtin;
+            var entry = new PluginSettingsEntry(manifest, isEnabled, sourceType);
             Plugins.Add(entry);
         }
 
+        ApplyPluginFilters();
+        UpdateActivePluginApp();
         PluginEmptyMessage = Plugins.Count == 0 ? "No plugins installed." : string.Empty;
 
         foreach (var entry in Plugins.Where(p => p.IsEnabled))
         {
-            var result = await _pluginHost.ActivateAsync(entry.Id, entry.Permissions, cancellationToken);
+            var permissions = _pluginGrantedPermissions.TryGetValue(entry.Id, out var granted)
+                ? granted
+                : new HashSet<PluginPermission>(entry.Permissions);
+
+            if (!_pluginGrantedPermissions.ContainsKey(entry.Id) && permissions.Count > 0)
+            {
+                _pluginGrantedPermissions[entry.Id] = new HashSet<PluginPermission>(permissions);
+            }
+
+            var result = await _pluginHost.ActivateAsync(entry.Id, permissions, cancellationToken);
             if (!result.Success)
             {
                 entry.IsEnabled = false;
@@ -4206,32 +5475,219 @@ public partial class MainWindowViewModel : ViewModelBase
             }
         }
 
-        if (settings.EnabledPlugins is null)
+        if (settings.EnabledPlugins is null || settings.GrantedPluginPermissions is null)
         {
             await SavePluginSettingsAsync(cancellationToken);
         }
+
+        if (SelectedPlugin is not null)
+        {
+            var selectedId = SelectedPlugin.Id;
+            SelectedPlugin = Plugins.FirstOrDefault(plugin => string.Equals(plugin.Id, selectedId, StringComparison.OrdinalIgnoreCase));
+        }
     }
 
-    public async Task EnablePluginAsync(PluginSettingsEntry? plugin, CancellationToken cancellationToken = default)
+    private void LoadSelectedPluginConfig()
+    {
+        foreach (var entry in SelectedPluginSettings)
+        {
+            entry.PropertyChanged -= OnSelectedPluginSettingChanged;
+        }
+
+        foreach (var entry in SelectedPluginPermissions)
+        {
+            entry.PropertyChanged -= OnSelectedPluginPermissionChanged;
+        }
+
+        SelectedPluginSettings.Clear();
+        SelectedPluginPermissions.Clear();
+        PluginConfigStatus = string.Empty;
+        PluginConfigStatusIsError = false;
+        PluginConfigHasChanges = false;
+        PluginConfigHasErrors = false;
+
+        var plugin = SelectedPlugin;
+        if (plugin is null)
+        {
+            return;
+        }
+
+        if (!_pluginSettingValues.TryGetValue(plugin.Id, out var values))
+        {
+            values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        foreach (var setting in plugin.Settings)
+        {
+            values.TryGetValue(setting.Key, out var storedValue);
+            var entry = new PluginSettingEntry(setting, storedValue);
+            entry.PropertyChanged += OnSelectedPluginSettingChanged;
+            SelectedPluginSettings.Add(entry);
+        }
+
+        var granted = _pluginGrantedPermissions.TryGetValue(plugin.Id, out var permissions)
+            ? permissions
+            : new HashSet<PluginPermission>(plugin.Permissions);
+
+        foreach (var permission in plugin.Permissions)
+        {
+            var entry = new PluginPermissionEntry(permission, granted.Contains(permission));
+            entry.PropertyChanged += OnSelectedPluginPermissionChanged;
+            SelectedPluginPermissions.Add(entry);
+        }
+
+        UpdatePluginConfigState();
+    }
+
+    private void OnSelectedPluginSettingChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PluginSettingEntry.IsDirty) or nameof(PluginSettingEntry.Error))
+        {
+            UpdatePluginConfigState();
+        }
+    }
+
+    private void OnSelectedPluginPermissionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PluginPermissionEntry.IsGranted))
+        {
+            UpdatePluginConfigState();
+        }
+    }
+
+    private void UpdatePluginConfigState()
+    {
+        var settingsChanged = SelectedPluginSettings.Any(entry => entry.IsDirty);
+        var hasErrors = SelectedPluginSettings.Any(entry => !string.IsNullOrWhiteSpace(entry.Error));
+
+        var permissionChanged = false;
+        var plugin = SelectedPlugin;
+        if (plugin is not null)
+        {
+            var granted = _pluginGrantedPermissions.TryGetValue(plugin.Id, out var permissions)
+                ? permissions
+                : new HashSet<PluginPermission>(plugin.Permissions);
+
+            permissionChanged = SelectedPluginPermissions.Any(entry => entry.IsGranted != granted.Contains(entry.Permission));
+        }
+
+        PluginConfigHasChanges = settingsChanged || permissionChanged;
+        PluginConfigHasErrors = hasErrors;
+        OnPropertyChanged(nameof(PluginConfigCanSave));
+        OnPropertyChanged(nameof(PluginConfigCanReset));
+    }
+
+    public bool PluginConfigCanSave => PluginConfigHasChanges && !PluginConfigHasErrors && !PluginConfigSaving;
+
+    public bool PluginConfigCanReset => PluginConfigHasChanges;
+
+    public async Task SaveSelectedPluginConfigAsync(CancellationToken cancellationToken = default)
+    {
+        var plugin = SelectedPlugin;
+        if (plugin is null || PluginConfigSaving)
+        {
+            return;
+        }
+
+        if (PluginConfigHasErrors)
+        {
+            PluginConfigStatus = "Fix validation errors before saving.";
+            PluginConfigStatusIsError = true;
+            return;
+        }
+
+        PluginConfigSaving = true;
+        try
+        {
+            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in SelectedPluginSettings)
+            {
+                values[entry.Key] = entry.SerializeValue();
+            }
+
+            _pluginSettingValues[plugin.Id] = values;
+
+            var granted = SelectedPluginPermissions
+                .Where(entry => entry.IsGranted)
+                .Select(entry => entry.Permission)
+                .ToHashSet();
+
+            _pluginGrantedPermissions[plugin.Id] = granted;
+
+            if (plugin.IsEnabled)
+            {
+                await _pluginHost.DeactivateAsync(plugin.Id, cancellationToken);
+                await _pluginHost.ActivateAsync(plugin.Id, granted, cancellationToken);
+            }
+
+            await SavePluginSettingsAsync(cancellationToken);
+
+            foreach (var entry in SelectedPluginSettings)
+            {
+                entry.MarkSaved();
+            }
+
+            PluginConfigStatus = "Saved.";
+            PluginConfigStatusIsError = false;
+            UpdatePluginConfigState();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to save plugin configuration.");
+            PluginConfigStatus = "Failed to save settings.";
+            PluginConfigStatusIsError = true;
+        }
+        finally
+        {
+            PluginConfigSaving = false;
+            OnPropertyChanged(nameof(PluginConfigCanSave));
+        }
+    }
+
+    public void ResetSelectedPluginConfig()
+    {
+        foreach (var entry in SelectedPluginSettings)
+        {
+            entry.ResetToDefault();
+        }
+
+        foreach (var entry in SelectedPluginPermissions)
+        {
+            entry.IsGranted = true;
+        }
+
+        PluginConfigStatus = "Defaults restored.";
+        PluginConfigStatusIsError = false;
+        UpdatePluginConfigState();
+    }
+
+    public async Task RequestEnablePluginAsync(PluginSettingsEntry? plugin, CancellationToken cancellationToken = default)
     {
         if (plugin is null)
         {
             return;
         }
 
-        var result = await _pluginHost.ActivateAsync(plugin.Id, plugin.Permissions, cancellationToken);
-        StatusMessage = result.Message;
-        AddStatus(result.Message);
+        if (plugin.Permissions.Count == 0)
+        {
+            await EnablePluginWithPermissionsAsync(plugin, plugin.Permissions, cancellationToken);
+            return;
+        }
 
-        if (result.Success)
+        if (_pluginGrantedPermissions.TryGetValue(plugin.Id, out var granted) && granted.Count > 0)
         {
-            plugin.IsEnabled = true;
-            await SavePluginSettingsAsync(cancellationToken);
+            await EnablePluginWithPermissionsAsync(plugin, granted, cancellationToken);
+            return;
         }
-        else
+
+        PendingPermissionPlugin = plugin;
+        PendingPluginPermissions.Clear();
+        foreach (var permission in plugin.Permissions)
         {
-            plugin.IsEnabled = false;
+            PendingPluginPermissions.Add(new PluginPermissionEntry(permission));
         }
+
+        PluginPermissionDialogOpen = true;
     }
 
     public async Task DisablePluginAsync(PluginSettingsEntry? plugin, CancellationToken cancellationToken = default)
@@ -4248,7 +5704,65 @@ public partial class MainWindowViewModel : ViewModelBase
         if (result.Success)
         {
             plugin.IsEnabled = false;
+            ClosePluginPanels(plugin.Id);
+            if (string.Equals(ActivePluginAppId, plugin.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                ActivePluginAppId = null;
+            }
+            RefreshAppPlugins();
+            UpdateActivePluginApp();
             await SavePluginSettingsAsync(cancellationToken);
+        }
+    }
+
+    public async Task ApprovePluginPermissionsAsync(CancellationToken cancellationToken = default)
+    {
+        var plugin = PendingPermissionPlugin;
+        if (plugin is null)
+        {
+            return;
+        }
+
+        var approved = PendingPluginPermissions
+            .Where(entry => entry.IsGranted)
+            .Select(entry => entry.Permission)
+            .ToList();
+
+        PluginPermissionDialogOpen = false;
+        PendingPermissionPlugin = null;
+        PendingPluginPermissions.Clear();
+
+        await EnablePluginWithPermissionsAsync(plugin, approved, cancellationToken);
+    }
+
+    public void CancelPluginPermissions()
+    {
+        PluginPermissionDialogOpen = false;
+        PendingPermissionPlugin = null;
+        PendingPluginPermissions.Clear();
+    }
+
+    private async Task EnablePluginWithPermissionsAsync(
+        PluginSettingsEntry plugin,
+        IEnumerable<PluginPermission> permissions,
+        CancellationToken cancellationToken)
+    {
+        var permissionList = permissions.ToList();
+        var result = await _pluginHost.ActivateAsync(plugin.Id, permissionList, cancellationToken);
+        StatusMessage = result.Message;
+        AddStatus(result.Message);
+
+        if (result.Success)
+        {
+            plugin.IsEnabled = true;
+            _pluginGrantedPermissions[plugin.Id] = new HashSet<PluginPermission>(permissionList);
+            RefreshAppPlugins();
+            UpdateActivePluginApp();
+            await SavePluginSettingsAsync(cancellationToken);
+        }
+        else
+        {
+            plugin.IsEnabled = false;
         }
     }
 
@@ -4258,13 +5772,185 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             var settings = await _settingsStore.LoadAsync(cancellationToken);
             var enabled = Plugins.Where(p => p.IsEnabled).Select(p => p.Id).ToList();
-            var updated = settings with { EnabledPlugins = enabled };
+            var granted = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (pluginId, permissions) in _pluginGrantedPermissions)
+            {
+                granted[pluginId] = permissions.Select(p => p.ToString()).ToList();
+            }
+
+            var settingValues = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (pluginId, values) in _pluginSettingValues)
+            {
+                settingValues[pluginId] = new Dictionary<string, string>(values, StringComparer.OrdinalIgnoreCase);
+            }
+
+            var updated = settings with
+            {
+                EnabledPlugins = enabled,
+                GrantedPluginPermissions = granted,
+                PluginSettingValues = settingValues
+            };
             await _settingsStore.SaveAsync(updated, cancellationToken);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to save plugin settings.");
         }
+    }
+
+    public void OpenPluginPanel(PluginSettingsEntry? plugin, object? data = null)
+    {
+        if (plugin is null || !plugin.IsPanel)
+        {
+            return;
+        }
+
+        if (!plugin.PanelAllowMultiple &&
+            OpenPluginPanels.Any(panel => string.Equals(panel.Plugin.Id, plugin.Id, StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        var instanceId = $"{plugin.Id}-{Guid.NewGuid():N}";
+        OpenPluginPanels.Add(new PluginPanelInstance(instanceId, plugin, data));
+    }
+
+    public void ClosePluginPanel(string instanceId)
+    {
+        var panel = OpenPluginPanels.FirstOrDefault(p => string.Equals(p.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase));
+        if (panel is not null)
+        {
+            OpenPluginPanels.Remove(panel);
+        }
+    }
+
+    private void ClosePluginPanels(string pluginId)
+    {
+        for (var index = OpenPluginPanels.Count - 1; index >= 0; index--)
+        {
+            if (string.Equals(OpenPluginPanels[index].Plugin.Id, pluginId, StringComparison.OrdinalIgnoreCase))
+            {
+                OpenPluginPanels.RemoveAt(index);
+            }
+        }
+    }
+
+    public IReadOnlyList<PluginSettingsEntry> GetWidgetPlugins(string slot)
+    {
+        if (string.IsNullOrWhiteSpace(slot))
+        {
+            return Array.Empty<PluginSettingsEntry>();
+        }
+
+        return Plugins
+            .Where(plugin => plugin.IsWidget &&
+                             plugin.IsEnabled &&
+                             plugin.WidgetSlots.Any(s => string.Equals(s, slot, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(plugin => plugin.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public async Task InstallPluginAsync(CancellationToken cancellationToken = default)
+    {
+        if (PluginInstallBusy)
+        {
+            return;
+        }
+
+        var input = PluginInstallInput?.Trim();
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            PluginInstallError = "Enter a plugin source to install.";
+            return;
+        }
+
+        var existingPlugins = new HashSet<string>(Plugins.Select(plugin => plugin.Id), StringComparer.OrdinalIgnoreCase);
+        PluginInstallBusy = true;
+        PluginInstallError = string.Empty;
+        try
+        {
+            var source = BuildPluginInstallSource(PluginInstallSource, input);
+            if (source is null)
+            {
+                PluginInstallError = "Unsupported plugin source.";
+                return;
+            }
+
+            var result = await _pluginRegistryService.InstallAsync(source, cancellationToken);
+            if (!result.Success)
+            {
+                PluginInstallError = result.Message;
+                return;
+            }
+
+            PluginInstallDialogOpen = false;
+            PluginInstallInput = string.Empty;
+            await LoadPluginSettingsAsync(cancellationToken);
+
+            var installed = Plugins.FirstOrDefault(plugin => !existingPlugins.Contains(plugin.Id));
+            if (installed is not null)
+            {
+                await RequestEnablePluginAsync(installed, cancellationToken);
+            }
+        }
+        finally
+        {
+            PluginInstallBusy = false;
+        }
+    }
+
+    public async Task UninstallPluginAsync(PluginSettingsEntry? plugin, CancellationToken cancellationToken = default)
+    {
+        if (plugin is null || plugin.IsBuiltin || PluginInstallBusy)
+        {
+            return;
+        }
+
+        PluginInstallBusy = true;
+        PluginInstallError = string.Empty;
+        try
+        {
+            var result = await _pluginRegistryService.UninstallAsync(plugin.Id, cancellationToken);
+            if (!result.Success)
+            {
+                PluginInstallError = result.Message;
+                AddStatus(result.Message);
+                return;
+            }
+
+            if (string.Equals(ActivePluginAppId, plugin.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                ActivePluginAppId = null;
+            }
+
+            ClosePluginPanels(plugin.Id);
+            _pluginSettingValues.Remove(plugin.Id);
+            _pluginGrantedPermissions.Remove(plugin.Id);
+
+            if (SelectedPlugin?.Id == plugin.Id)
+            {
+                SelectedPlugin = null;
+            }
+
+            await LoadPluginSettingsAsync(cancellationToken);
+            await SavePluginSettingsAsync(cancellationToken);
+            AddStatus("Plugin uninstalled.");
+        }
+        finally
+        {
+            PluginInstallBusy = false;
+        }
+    }
+
+    private static PluginInstallSource? BuildPluginInstallSource(string sourceType, string input)
+    {
+        return sourceType.ToLowerInvariant() switch
+        {
+            "github" => new PluginInstallSource(PluginInstallSourceType.Github, input),
+            "url" => new PluginInstallSource(PluginInstallSourceType.Url, input),
+            "npm" => new PluginInstallSource(PluginInstallSourceType.Npm, input),
+            _ => null
+        };
     }
 
     public void UpdateCanvasName(string canvasId, string? name)
@@ -4886,7 +6572,33 @@ public partial class MainWindowViewModel : ViewModelBase
     public enum BranchSortOption
     {
         Name,
+        LastCommit,
+        FirstCommit,
+        MostCommits
+    }
+
+    public enum PullRequestFilterOption
+    {
+        AllOpen,
+        OpenNotDraft,
+        OpenDraft
+    }
+
+    public enum PullRequestSortOption
+    {
+        Updated,
+        Comments,
+        FirstCommit,
         LastCommit
+    }
+
+    public enum PluginFilterOption
+    {
+        All,
+        Apps,
+        Panels,
+        Widgets,
+        Services
     }
 
     public enum WorktreeSortOption
@@ -4899,7 +6611,15 @@ public partial class MainWindowViewModel : ViewModelBase
     public enum StashSortOption
     {
         Date,
-        Message
+        Message,
+        Branch
+    }
+
+    public enum StashFilterOption
+    {
+        All,
+        HasChanges,
+        Redundant
     }
 
     public enum CommitFilterOption

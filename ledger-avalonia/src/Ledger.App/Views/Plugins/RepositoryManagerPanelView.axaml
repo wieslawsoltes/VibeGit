@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:Ledger.App.Converters"
+             x:CompileBindings="False"
+             x:Class="Ledger.App.Views.Plugins.RepositoryManagerPanelView">
+  <StackPanel Spacing="8">
+    <TextBlock Text="Open Repositories" FontWeight="SemiBold" FontSize="11" />
+    <ItemsControl ItemsSource="{Binding ViewModel.OpenRepos}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="{Binding Name}" FontSize="10" Width="120" TextTrimming="CharacterEllipsis" />
+            <Border Classes="badge success" Padding="2,0" IsVisible="{Binding IsActive}">
+              <TextBlock Text="active" FontSize="8" />
+            </Border>
+            <Button Content="Switch" Tag="{Binding}" Click="OnSwitchRepoClicked" Classes="btn btn-xs" />
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBlock Text="No open repositories." Classes="muted" FontSize="9"
+               IsVisible="{Binding ViewModel.OpenRepos.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+
+    <TextBlock Text="Sibling Repositories" FontWeight="SemiBold" FontSize="11" Margin="0,6,0,0" />
+    <ItemsControl ItemsSource="{Binding ViewModel.SiblingRepos}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Text="{Binding Name}" FontSize="10" Width="120" TextTrimming="CharacterEllipsis" />
+            <Button Content="Switch" Tag="{Binding}" Click="OnSwitchRepoClicked" Classes="btn btn-xs" />
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBlock Text="No sibling repositories." Classes="muted" FontSize="9"
+               IsVisible="{Binding ViewModel.SiblingRepos.Count, Converter={x:Static conv:CountToVisibilityConverter.Instance}}" />
+  </StackPanel>
+</UserControl>
